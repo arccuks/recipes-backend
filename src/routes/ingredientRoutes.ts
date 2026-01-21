@@ -1,0 +1,82 @@
+import express from "express";
+import { authenticateJWT } from "../middleware/authMiddleware";
+import {
+    createIngredient,
+    deleteIngredient,
+    getIngredientById,
+    getIngredients,
+    Ingredient,
+    updateIngredient,
+} from "../models/ingredientModel";
+
+const router = express.Router();
+router.use(authenticateJWT);
+
+// Create a new ingredient
+router.post("/create", async (req, res) => {
+    const newIngredient: Ingredient = {
+        ...req.body,
+    };
+
+    if (!newIngredient.name) {
+        return res.status(400).json({ message: "Ingredient name is required" });
+    }
+
+    try {
+        const ingredient = await createIngredient(newIngredient);
+        res.status(201).json(ingredient);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Error creating ingredient" });
+    }
+});
+
+// Get an ingredient by ID
+router.post("/:id", async (req, res) => {
+    const ingredient = await getIngredientById(Number(req.params.id));
+
+    if (!ingredient) {
+        return res.status(404).json({ message: "Ingredient not found" });
+    }
+
+    res.status(200).json(ingredient);
+});
+
+// Get all ingredients
+router.post("/", async (req, res) => {
+    try {
+        const ingredients = await getIngredients();
+        res.status(200).json(ingredients);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Error retrieving ingredients" });
+    }
+});
+
+// Update an ingredient
+router.put("/:id", async (req, res) => {
+    const updatedIngredient = req.body as Ingredient;
+
+    try {
+        const ingredient = await updateIngredient(updatedIngredient);
+        res.status(200).json(ingredient);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Error updating ingredient" });
+    }
+});
+
+// Delete an ingredient
+router.delete("/:id", async (req, res) => {
+    const { id } = req.params;
+
+    try {
+        await deleteIngredient(id);
+        res.status(200).json({ message: "Ingredient deleted successfully" });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Error deleting ingredient" });
+    }
+});
+
+export default router;

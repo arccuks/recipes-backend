@@ -1,0 +1,47 @@
+{
+    "name": "recipes-back-nodejs",
+    "version": "1.0.0",
+    "type": "commonjs",
+    "main": "dist/index.js",
+    "scripts": {
+        "dev": "npx nodemon",
+        "debug": "nodemon --config nodemon.json",
+        "build": "rimraf dist && ncc build src/index.ts -o dist",
+        "clear-nodem": "rimraf node_modules",
+        "start": "node dist/index.js",
+        "stop": "pkill -f 'node dist/index.js'"
+    },
+    "dependencies": {
+        "@types/cors": "2.x.x",
+        "axios": "1.x.x",
+        "bcryptjs": "3.x.x",
+        "cors": "2.x.x",
+        "dotenv": "17.x.x",
+        "express": "5.x.x",
+        "express-session": "1.x.x",
+        "jsonwebtoken": "9.x.x",
+        "sharp": "0.x.x",
+        "sqlite": "5.x.x",
+        "sqlite3": "5.x.x",
+        "ua-parser-js": "2.x.x",
+        "uuid": "13.x.x"
+    },
+    "devDependencies": {
+        "@eslint/js": "9.x.x",
+        "@types/bcryptjs": "2.x.x",
+        "@types/express": "5.x.x",
+        "@types/express-session": "1.x.x",
+        "@types/jsonwebtoken": "9.x.x",
+        "@types/node": "25.x.x",
+        "@types/sqlite3": "3.x.x",
+        "@types/uuid": "10.x.x",
+        "@vercel/ncc": "0.x.x",
+        "eslint": "9.x.x",
+        "globals": "17.x.x",
+        "nodemon": "3.x.x",
+        "rimraf": "6.x.x",
+        "ts-node": "10.x.x",
+        "typescript": "5.x.x",
+        "typescript-eslint": "8.x.x"
+    }
+}

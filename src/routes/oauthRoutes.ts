@@ -1,0 +1,305 @@
+import express from 'express';
+import axios, { AxiosError } from 'axios';
+import { v4 as uuidv4 } from 'uuid';
+import { getUserByUsername, getUserByEmail, createOAuthUser, User } from '../models/userModel';
+import { getRoleByCode } from '../models/roleModel';
+import { createUserRole } from '../models/userRoleModel';
+import { generateAccessToken, generateRefreshToken } from '../services/jwtService';
+import { hashToken, extractDeviceInfo } from '../services/authHelperService';
+import { 
+  createUserRefreshToken, 
+  getUserRefreshTokenByUserIdAndDeviceInfo, 
+  updateUserRefreshToken,
+  UserRefreshToken 
+} from '../models/userRefreshTokenModel';
+
+// Types - Interface Segregation Principle
+interface AuthConfig {
+  authServerUrl: string;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  frontendUrl: string;
+}
+
+interface OAuthUserInfo {
+  sub?: string;
+  id?: string;
+  username: string;
+  email: string;
+  name?: string;
+  surname?: string;
+}
+
+interface OAuthTokenResponse {
+  access_token: string;
+  refresh_token?: string;
+  expires_in: number;
+  user: OAuthUserInfo;
+}
+
+interface ProcessedUser {
+  localUser: User;
+  isNewUser: boolean;
+}
+
+// Constants - DRY Principle
+const DEFAULT_ROLE_CODES = ['USER', 'GUEST'] as const;
+const OAUTH_PROVIDER = 'nextbyte' as const;
+const ERROR_MESSAGES = {
+  MISSING_CODE: 'no_authorization_code',
+  INVALID_STATE: 'invalid_state',
+  CODE_REUSE: 'authorization_code_already_used',
+  USER_CREATION_FAILED: 'user_creation_failed',
+  LOGIN_FAILED: 'login_failed',
+  AUTHENTICATION_FAILED: 'authentication_failed',
+} as const;
+
+// Configuration - Single Responsibility
+const authConfig: AuthConfig = {
+  authServerUrl: process.env.NEXTBYTE_AUTH_URL!,
+  clientId: process.env.NEXTBYTE_CLIENT_ID!,
+  clientSecret: process.env.NEXTBYTE_CLIENT_SECRET!,
+  redirectUri: process.env.NEXTBYTE_REDIRECT_URI!,
+  frontendUrl: process.env.FRONTEND_URL!,
+};
+
+// Session type extensions
+declare module 'express-session' {
+  interface SessionData {
+    oauthState?: string;
+    redirectAfterLogin?: string;
+    usedAuthCode?: string;
+  }
+}
+
+const router = express.Router();
+
+// Business Logic - Single Responsibility Principle
+class OAuthService {
+  /**
+   * Exchanges authorization code for access token
+   */
+  static async exchangeCodeForTokens(code: string): Promise<OAuthTokenResponse> {
+    const tokenParams = {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: authConfig.redirectUri,
+      client_id: authConfig.clientId,
+      client_secret: authConfig.clientSecret,
+    };
+
+    const response = await axios.post(
+      `${authConfig.authServerUrl}/token`,
+      new URLSearchParams(tokenParams),
+      {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        timeout: 10000,
+      }
+    );
+
+    return response.data;
+  }
+
+  /**
+   * Processes OAuth user - finds existing or creates new
+   */
+  static async processOAuthUser(oauthUser: OAuthUserInfo): Promise<ProcessedUser> {
+    // Try to find existing user by username
+    let localUser = oauthUser.username 
+      ? await getUserByUsername(oauthUser.username) 
+      : null;
+
+    // If not found by username, try by email
+    if (!localUser && oauthUser.email) {
+      localUser = await getUserByEmail(oauthUser.email);
+    }
+
+    // If user exists, return it
+    if (localUser) {
+      return { localUser, isNewUser: false };
+    }
+
+    // Create new user
+    const newUser = await createOAuthUser({
+      username: oauthUser.username || oauthUser.email,
+      email: oauthUser.email,
+      name: oauthUser.name || '',
+      surname: oauthUser.surname || '',
+      oauthProvider: OAUTH_PROVIDER,
+      oauthUserId: oauthUser.id || oauthUser.sub || '',
+    });
+
+    if (!newUser) {
+      throw new Error('Failed to create OAuth user');
+    }
+
+    return { localUser: newUser, isNewUser: true };
+  }
+
+  /**
+   * Assigns default role to new OAuth users
+   */
+  static async assignDefaultRole(userId: number): Promise<void> {
+    for (const roleCode of DEFAULT_ROLE_CODES) {
+      try {
+        const role = await getRoleByCode(roleCode);
+        if (role) {
+          await createUserRole({
+            id: 0,
+            userId,
+            roleId: role.id,
+          });
+          return; // Successfully assigned role, exit
+        }
+      } catch (error) {
+        // Continue trying other roles
+        continue;
+      }
+    }
+  }
+
+  /**
+   * Generates and stores JWT tokens
+   */
+  static async generateUserTokens(
+    user: User, 
+    deviceInfo: string
+  ): Promise<{ token: string; refreshToken: string }> {
+    const token = generateAccessToken(user);
+    const refreshToken = generateRefreshToken(user);
+    const hashedToken = await hashToken(refreshToken);
+
+    const tokenModel: UserRefreshToken = {
+      userId: user.id,
+      createdAt: new Date(),
+      lastUsed: new Date(),
+      refreshTokenHash: hashedToken,
+      deviceInfo,
+    } as UserRefreshToken;
+
+    const existingToken = await getUserRefreshTokenByUserIdAndDeviceInfo(tokenModel);
+
+    if (existingToken) {
+      existingToken.refreshTokenHash = hashedToken;
+      existingToken.lastUsed = new Date();
+      await updateUserRefreshToken(existingToken);
+    } else {
+      await createUserRefreshToken(tokenModel);
+    }
+
+    return { token, refreshToken };
+  }
+}
+
+// Error Handling - Open/Closed Principle
+class OAuthErrorHandler {
+  static handleAxiosError(error: AxiosError): string {
+    if (error.response?.data) {
+      const data = error.response.data as any;
+      return data.error_description || data.error || data.message || ERROR_MESSAGES.AUTHENTICATION_FAILED;
+    }
+    return error.message || ERROR_MESSAGES.AUTHENTICATION_FAILED;
+  }
+
+  static redirectToCallback(res: express.Response, error: string): void {
+    res.redirect(`${authConfig.frontendUrl}/oauth/callback?error=${encodeURIComponent(error)}`);
+  }
+
+  static redirectWithTokens(
+    res: express.Response, 
+    token: string, 
+    refreshToken: string
+  ): void {
+    const callbackUrl = new URL(`${authConfig.frontendUrl}/oauth/callback`);
+    callbackUrl.searchParams.set('token', token);
+    callbackUrl.searchParams.set('refreshToken', refreshToken);
+    callbackUrl.searchParams.set('oauth_success', 'true');
+    
+    res.redirect(callbackUrl.toString());
+  }
+}
+
+// Route Handlers - Controller Layer
+router.get('/login', (req, res) => {
+  try {
+    const state = uuidv4();
+    req.session.oauthState = state;
+
+    const redirectAfterLogin = req.query.redirect as string;
+    if (redirectAfterLogin) {
+      req.session.redirectAfterLogin = redirectAfterLogin;
+    }
+
+    const authUrl = new URL(`${authConfig.authServerUrl}/auth/authorize`);
+    authUrl.searchParams.set('response_type', 'code');
+    authUrl.searchParams.set('client_id', authConfig.clientId);
+    authUrl.searchParams.set('redirect_uri', authConfig.redirectUri);
+    authUrl.searchParams.set('scope', 'read write openid profile email');
+    authUrl.searchParams.set('state', state);
+
+    res.redirect(authUrl.toString());
+  } catch (error) {
+    OAuthErrorHandler.redirectToCallback(res, ERROR_MESSAGES.LOGIN_FAILED);
+  }
+});
+
+router.get('/callback', async (req, res) => {
+  try {
+    const { code, state, error, error_description } = req.query;
+
+    // Handle OAuth errors
+    if (error) {
+      const errorMsg = (error_description as string) || (error as string);
+      return OAuthErrorHandler.redirectToCallback(res, errorMsg);
+    }
+
+    // Validate required parameters
+    if (!code) {
+      return OAuthErrorHandler.redirectToCallback(res, ERROR_MESSAGES.MISSING_CODE);
+    }
+
+    if (state !== req.session.oauthState) {
+      return OAuthErrorHandler.redirectToCallback(res, ERROR_MESSAGES.INVALID_STATE);
+    }
+
+    // Prevent code reuse
+    if (req.session.usedAuthCode === code) {
+      return OAuthErrorHandler.redirectToCallback(res, ERROR_MESSAGES.CODE_REUSE);
+    }
+
+    req.session.usedAuthCode = code as string;
+
+    // Exchange code for tokens
+    const tokenData = await OAuthService.exchangeCodeForTokens(code as string);
+    
+    // Process user (find existing or create new)
+    const { localUser, isNewUser } = await OAuthService.processOAuthUser(tokenData.user);
+
+    // Assign default role to new users
+    if (isNewUser) {
+      await OAuthService.assignDefaultRole(localUser.id);
+    }
+
+    // Generate JWT tokens
+    const deviceInfo = extractDeviceInfo(req.headers);
+    const { token, refreshToken } = await OAuthService.generateUserTokens(localUser, deviceInfo);
+
+    // Clean up session
+    delete req.session.oauthState;
+    delete req.session.usedAuthCode;
+    delete req.session.redirectAfterLogin;
+
+    // Redirect with tokens
+    OAuthErrorHandler.redirectWithTokens(res, token, refreshToken);
+
+  } catch (error) {
+    const errorMessage = axios.isAxiosError(error) 
+      ? OAuthErrorHandler.handleAxiosError(error)
+      : ERROR_MESSAGES.AUTHENTICATION_FAILED;
+      
+    OAuthErrorHandler.redirectToCallback(res, errorMessage);
+  }
+});
+
+export default router;
