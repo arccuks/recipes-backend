@@ -75,10 +75,11 @@ router.put("/update", async (req, res) => {
 });
 
 // Delete user
-router.delete("/delete", async (req, res) => {
-    const userId = req.body.id;
+router.delete("/:id", async (req, res) => {
+    const { id } = req.params;
+
     try {
-        await deleteUser(userId);
+        await deleteUser(Number(id));
         res.status(200).json({ message: "User deleted successfully" });
     } catch (err) {
         console.log(err);
