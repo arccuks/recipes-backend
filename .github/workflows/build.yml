@@ -37,3 +37,4 @@ jobs:
                   port: ${{ secrets.FTP_PORT || 21 }}
                   local-dir: ./dist/
                   server-dir: ${{ secrets.FTP_SERVER_DIR || './dist/' }}
+                  dangerous-clean-slate: true
