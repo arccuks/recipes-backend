@@ -1,41 +1,56 @@
-import { Tables } from "../enums/Tables";
-import { create, getAll, getById, remove, update } from "./baseModel";
-import { getRecipesByTagId, Recipe } from "./recipeModel";
+import prisma from "../config/prisma";
+import type { Tags, Recipes } from "../generated/prisma";
 
 export interface Tag {
     id: number;
     name: string;
-    recipes?: Recipe[];
+    recipes?: Pick<Recipes, "name" | "description" | "duration" | "portion">[];
 }
 
-// Get a single tag by ID
-export const getTagById = async (id: number): Promise<Tag | undefined> => {
-    return getById<Tag>(Tables.Tags, id);
+export const getTagById = async (id: number): Promise<Tag | null> => {
+    return prisma.tags.findUnique({ where: { id } });
 };
 
-// Get all tags
 export const getTags = async (): Promise<Tag[]> => {
-    const tags = await getAll<Tag>(Tables.Tags);
-    for (const tag of tags) {
-        tag.recipes = await getRecipesByTagId(tag.id);
-    }
-    return tags;
+    const tags = await prisma.tags.findMany({
+        include: {
+            recipeTags: {
+                include: {
+                    recipe: {
+                        select: {
+                            name: true,
+                            description: true,
+                            duration: true,
+                            portion: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    return tags.map((tag) => ({
+        id: tag.id,
+        name: tag.name,
+        recipes: tag.recipeTags
+            .map((rt) => rt.recipe)
+            .filter((r): r is NonNullable<typeof r> => r !== null),
+    }));
 };
 
-// Create a new tag
-export const createTag = async (tag: Tag): Promise<Tag | undefined> => {
-    await create<Tag>(Tables.Tags, tag, ["id", "name"]);
-    return await getTagById(tag.id);
+export const createTag = async (tag: Pick<Tag, "name">): Promise<Tag> => {
+    return prisma.tags.create({
+        data: { name: tag.name },
+    });
 };
 
-// Update an existing tag
-export const updateTag = async (tag: Tag): Promise<Tag | undefined> => {
-    await update<Tag>(Tables.Tags, tag, "id", ["name"]);
-
-    return await getTagById(tag.id);
+export const updateTag = async (tag: Pick<Tag, "id" | "name">): Promise<Tag> => {
+    return prisma.tags.update({
+        where: { id: tag.id },
+        data: { name: tag.name },
+    });
 };
 
-// Delete a tag by ID
-export const deleteTag = async (id: number | string): Promise<void> => {
-    await remove(Tables.Tags, id);
+export const deleteTag = async (id: number): Promise<void> => {
+    await prisma.tags.delete({ where: { id } });
 };

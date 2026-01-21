@@ -1,44 +1,62 @@
-// src/models/ingredientModel.ts
-import { Tables } from "../enums/Tables";
-import { create, getAll, getById, remove, update } from "./baseModel";
-import { getRecipesByIngredientId, Recipe } from "./recipeModel";
+import prisma from "../config/prisma";
+import type { Recipes } from "../generated/prisma";
 
 export interface Ingredient {
     id: number;
     name: string;
-    recipes?: Recipe[];
+    recipes?: Pick<Recipes, "name" | "description" | "duration" | "portion">[];
 }
 
 export const getIngredientById = async (
     id: number
-): Promise<Ingredient | undefined> => {
-    return getById<Ingredient>(Tables.Ingredients, id);
+): Promise<Ingredient | null> => {
+    return prisma.ingredients.findUnique({ where: { id } });
 };
 
 export const getIngredients = async (): Promise<Ingredient[]> => {
-    const ingredients = await getAll<Ingredient>(Tables.Ingredients);
-    for (const ingredient of ingredients) {
-        ingredient.recipes = await getRecipesByIngredientId(ingredient.id);
-    }
-    return ingredients;
+    const ingredients = await prisma.ingredients.findMany({
+        include: {
+            recipeIngredients: {
+                include: {
+                    recipe: {
+                        select: {
+                            name: true,
+                            description: true,
+                            duration: true,
+                            portion: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    return ingredients.map((ingredient) => ({
+        id: ingredient.id,
+        name: ingredient.name,
+        recipes: ingredient.recipeIngredients
+            .map((ri) => ri.recipe)
+            .filter((r): r is NonNullable<typeof r> => r !== null),
+    }));
 };
 
 export const createIngredient = async (
-    ingredient: Ingredient
-): Promise<Ingredient | undefined> => {
-    const id = await create<Ingredient>(Tables.Ingredients, ingredient, [
-        "name",
-    ]);
-    return getIngredientById(id);
+    ingredient: Pick<Ingredient, "name">
+): Promise<Ingredient> => {
+    return prisma.ingredients.create({
+        data: { name: ingredient.name },
+    });
 };
 
 export const updateIngredient = async (
-    ingredient: Ingredient
-): Promise<Ingredient | undefined> => {
-    await update<Ingredient>(Tables.Ingredients, ingredient, "id", ["name"]);
-    return getIngredientById(ingredient.id);
+    ingredient: Pick<Ingredient, "id" | "name">
+): Promise<Ingredient> => {
+    return prisma.ingredients.update({
+        where: { id: ingredient.id },
+        data: { name: ingredient.name },
+    });
 };
 
-export const deleteIngredient = async (id: number | string): Promise<void> => {
-    await remove(Tables.Ingredients, id);
+export const deleteIngredient = async (id: number): Promise<void> => {
+    await prisma.ingredients.delete({ where: { id } });
 };

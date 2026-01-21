@@ -1,20 +1,20 @@
 import bcrypt from "bcryptjs";
 import { log } from "console";
-import { dbPromise } from "../config/database";
+import prisma from "../config/prisma";
 import { Permission } from "./permissionModel";
 import { Role } from "./roleModel";
 import { getUserRolesByUserId } from "./userRoleModel";
 
 export interface User {
     id: number;
-    name: string;
-    surname: string;
-    username: string;
-    password: string;
-    email: string;
+    name: string | null;
+    surname: string | null;
+    username: string | null;
+    password: string | null;
+    email: string | null;
     roles?: Role[];
     permissions?: Permission[];
-    loginAttempts: number;
+    loginAttempts: number | null;
     oauthProvider?: string | null;
     oauthUserId?: string | null;
 }
@@ -29,33 +29,31 @@ const createUserBase = async (userData: {
     oauthProvider?: string | null;
     oauthUserId?: string | null;
 }): Promise<User | null> => {
-    const db = await dbPromise;
-    await db.run(
-        "INSERT INTO Users (username, password, name, surname, email, oauthProvider, oauthUserId) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [
-            userData.username,
-            userData.password,
-            userData.name,
-            userData.surname,
-            userData.email,
-            userData.oauthProvider || null,
-            userData.oauthUserId || null
-        ]
-    );
+    const user = await prisma.users.create({
+        data: {
+            username: userData.username,
+            password: userData.password,
+            name: userData.name,
+            surname: userData.surname,
+            email: userData.email,
+            oauthProvider: userData.oauthProvider || null,
+            oauthUserId: userData.oauthUserId || null,
+        },
+    });
 
-    return await getUserByUsername(userData.username);
+    return getUserByUsername(userData.username);
 };
 
 // Local user creation with password hashing
 export const createUser = async (user: User): Promise<User | null> => {
-    const hashedPassword = await bcrypt.hash(user.password, 10);
-    
+    const hashedPassword = await bcrypt.hash(user.password!, 10);
+
     return createUserBase({
-        username: user.username,
+        username: user.username!,
         password: hashedPassword,
-        name: user.name,
-        surname: user.surname,
-        email: user.email,
+        name: user.name || "",
+        surname: user.surname || "",
+        email: user.email!,
         oauthProvider: user.oauthProvider,
         oauthUserId: user.oauthUserId,
     });
@@ -72,9 +70,9 @@ export const createOAuthUser = async (oauthUserData: {
 }): Promise<User | null> => {
     return createUserBase({
         username: oauthUserData.username,
-        password: '', // Empty password for OAuth users
-        name: oauthUserData.name || '',
-        surname: oauthUserData.surname || '',
+        password: "", // Empty password for OAuth users
+        name: oauthUserData.name || "",
+        surname: oauthUserData.surname || "",
         email: oauthUserData.email,
         oauthProvider: oauthUserData.oauthProvider,
         oauthUserId: oauthUserData.oauthUserId,
@@ -84,10 +82,7 @@ export const createOAuthUser = async (oauthUserData: {
 export const getUserByUsername = async (
     username: string
 ): Promise<User | null> => {
-    const db = await dbPromise;
-    const user = await db.get<User>("SELECT * FROM Users WHERE username = ?", [
-        username,
-    ]);
+    const user = await prisma.users.findUnique({ where: { username } });
 
     if (!user) {
         return null;
@@ -98,12 +93,11 @@ export const getUserByUsername = async (
     return { ...user, roles };
 };
 
-export const getUserById = async (id: number): Promise<User | undefined> => {
-    const db = await dbPromise;
-    const user = await db.get<User>("SELECT * FROM Users WHERE id = ?", [id]);
+export const getUserById = async (id: number): Promise<User | null> => {
+    const user = await prisma.users.findUnique({ where: { id } });
 
     if (!user) {
-        throw new Error("User not found");
+        return null;
     }
 
     const roles = await getUserRolesByUserId(user.id);
@@ -111,13 +105,8 @@ export const getUserById = async (id: number): Promise<User | undefined> => {
     return { ...user, roles };
 };
 
-export const getUserByEmail = async (
-    email: string
-): Promise<User | null> => {
-    const db = await dbPromise;
-    const user = await db.get<User>("SELECT * FROM Users WHERE email = ?", [
-        email,
-    ]);
+export const getUserByEmail = async (email: string): Promise<User | null> => {
+    const user = await prisma.users.findUnique({ where: { email } });
 
     if (!user) {
         return null;
@@ -132,11 +121,9 @@ export const getUserByOAuthId = async (
     oauthProvider: string,
     oauthUserId: string
 ): Promise<User | null> => {
-    const db = await dbPromise;
-    const user = await db.get<User>(
-        "SELECT * FROM Users WHERE oauthProvider = ? AND oauthUserId = ?", 
-        [oauthProvider, oauthUserId]
-    );
+    const user = await prisma.users.findFirst({
+        where: { oauthProvider, oauthUserId },
+    });
 
     if (!user) {
         return null;
@@ -148,8 +135,7 @@ export const getUserByOAuthId = async (
 };
 
 export const getUsers = async (): Promise<User[]> => {
-    const db = await dbPromise;
-    const users = await db.all<User[]>("SELECT * FROM Users", []);
+    const users = await prisma.users.findMany();
 
     const usersWithRoles = await Promise.all(
         users.map(async (user) => {
@@ -161,22 +147,28 @@ export const getUsers = async (): Promise<User[]> => {
     return usersWithRoles;
 };
 
-export const updateUser = async (user: User): Promise<User | undefined> => {
-    const db = await dbPromise;
-    await db.run(
-        "UPDATE Users SET name = ?, surname = ?, email = ?, loginAttempts = ? WHERE id = ?",
-        [user.name, user.surname, user.email, user.loginAttempts, user.id]
-    );
-    return await getUserById(user.id);
+export const updateUser = async (user: User): Promise<User | null> => {
+    await prisma.users.update({
+        where: { id: user.id },
+        data: {
+            name: user.name,
+            surname: user.surname,
+            email: user.email,
+            loginAttempts: user.loginAttempts,
+        },
+    });
+    return getUserById(user.id);
 };
 
-export const updateUserPassword = async (userId: number, hashedPassword: string): Promise<User | undefined> => {
-    const db = await dbPromise;
-    await db.run(
-        "UPDATE Users SET password = ? WHERE id = ?",
-        [hashedPassword, userId]
-    );
-    return await getUserById(userId);
+export const updateUserPassword = async (
+    userId: number,
+    hashedPassword: string
+): Promise<User | null> => {
+    await prisma.users.update({
+        where: { id: userId },
+        data: { password: hashedPassword },
+    });
+    return getUserById(userId);
 };
 
 export const resetUserLoginAttempt = async (user: User): Promise<void> => {
@@ -185,21 +177,19 @@ export const resetUserLoginAttempt = async (user: User): Promise<void> => {
 };
 
 export const incUserLoginAttempt = async (user: User): Promise<void> => {
-    user.loginAttempts++;
+    user.loginAttempts = (user.loginAttempts || 0) + 1;
     await updateUserLoginAttempt(user);
 };
 
 export const updateUserLoginAttempt = async (user: User): Promise<void> => {
-    const db = await dbPromise;
-    await db.run("UPDATE Users SET loginAttempts = ? WHERE id = ?", [
-        user.loginAttempts,
-        user.id,
-    ]);
+    await prisma.users.update({
+        where: { id: user.id },
+        data: { loginAttempts: user.loginAttempts },
+    });
 };
 
 export const deleteUser = async (userId: number): Promise<void> => {
-    const db = await dbPromise;
-    await db.run("DELETE FROM Users WHERE id = ?", [userId]);
+    await prisma.users.delete({ where: { id: userId } });
 };
 
 export const resetUserPassword = async (
@@ -208,11 +198,10 @@ export const resetUserPassword = async (
 ): Promise<void> => {
     try {
         const hashedPassword = await bcrypt.hash(password, 10);
-        const db = await dbPromise;
-        const result = await db.run(
-            "UPDATE Users SET password = ? WHERE username = ?",
-            [hashedPassword, username]
-        );
+        const result = await prisma.users.update({
+            where: { username },
+            data: { password: hashedPassword },
+        });
         log(result);
     } catch (error) {
         log(error);

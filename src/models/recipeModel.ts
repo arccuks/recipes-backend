@@ -1,4 +1,5 @@
-import { dbPromise } from "../config/database";
+import prisma from "../config/prisma";
+import type { Prisma } from "../generated/prisma";
 import { Ingredient } from "./ingredientModel";
 import {
     getRecipeIngredientsByRecipeId,
@@ -15,7 +16,7 @@ export interface Recipe {
     portion: number;
     recipeIngredients: RecipeIngredient[];
     recipeTags: RecipeTag[];
-    image?: string;
+    image?: string | null;
     imageData?: string;
 }
 
@@ -28,17 +29,11 @@ export interface RecipeSearch {
     tags?: Tag[];
 }
 
-// Get a single recipe by ID
-export const getRecipeById = async (
-    id: number
-): Promise<Recipe | undefined> => {
-    const db = await dbPromise;
-    const recipe = await db.get<Recipe>("SELECT * FROM Recipes WHERE id = ?", [
-        id,
-    ]);
+export const getRecipeById = async (id: number): Promise<Recipe | null> => {
+    const recipe = await prisma.recipes.findUnique({ where: { id } });
 
     if (!recipe) {
-        throw new Error("Recipe not found");
+        return null;
     }
 
     const recipeIngredients = await getRecipeIngredientsByRecipeId(recipe.id);
@@ -47,68 +42,47 @@ export const getRecipeById = async (
     return { ...recipe, recipeIngredients, recipeTags };
 };
 
-// Get all recipes
-export const getRecipes = async (
-    searchParams: RecipeSearch
-): Promise<Recipe[]> => {
-    const db = await dbPromise;
+export const getRecipes = async (searchParams: RecipeSearch): Promise<Recipe[]> => {
+    const where: Prisma.RecipesWhereInput = {};
 
-    let query = "SELECT r.* FROM Recipes r "; // 1=1 makes adding conditions easier
-    const params: any[] = [];
-
-    if (searchParams.ingredients && searchParams.ingredients.length > 0) {
-        query += `
-            JOIN RecipeIngredients ri ON r.id = ri.recipeId
-            JOIN Ingredients i ON ri.ingredientId = i.id`;
-    }
-
-    if (searchParams.tags && searchParams.tags.length > 0) {
-        query += `
-            JOIN RecipeTags rt ON r.id = rt.recipeId
-            JOIN Tags t ON rt.tagId = t.id`;
-    }
-
-    query += " WHERE 1=1";
-
-    // Dynamic conditions
     if (searchParams.name) {
-        query += " AND LOWER(name) LIKE LOWER(?)";
-        params.push(`%${searchParams.name}%`);
+        where.name = { contains: searchParams.name };
     }
 
     if (searchParams.description) {
-        query += " AND description LIKE ?";
-        params.push(`%${searchParams.description}%`);
+        where.description = { contains: searchParams.description };
     }
 
     if (searchParams.durationMin !== undefined) {
-        query += " AND duration >= ?";
-        params.push(searchParams.durationMin);
+        where.duration = { ...where.duration as object, gte: searchParams.durationMin };
     }
 
     if (searchParams.durationMax !== undefined) {
-        query += " AND duration <= ?";
-        params.push(searchParams.durationMax);
+        where.duration = { ...where.duration as object, lte: searchParams.durationMax };
     }
 
     if (searchParams.ingredients && searchParams.ingredients.length > 0) {
-        query += ` AND i.name IN (${searchParams.ingredients
-            .map(() => "?")
-            .join(", ")})
-        `;
-        params.push(...searchParams.ingredients.map((ing) => ing.name));
+        where.recipeIngredients = {
+            some: {
+                ingredient: {
+                    name: { in: searchParams.ingredients.map((i) => i.name) },
+                },
+            },
+        };
     }
 
     if (searchParams.tags && searchParams.tags.length > 0) {
-        query += ` AND t.name IN (${searchParams.tags
-            .map(() => "?")
-            .join(", ")})`;
-        params.push(...searchParams.tags.map((tag) => tag.name));
+        where.recipeTags = {
+            some: {
+                tag: {
+                    name: { in: searchParams.tags.map((t) => t.name) },
+                },
+            },
+        };
     }
 
-    // Execute query with dynamic parameters
     try {
-        const recipes = await db.all<Recipe[]>(query, params);
+        const recipes = await prisma.recipes.findMany({ where });
 
         const recipesExtended = await Promise.all(
             recipes.map(async (recipe) => {
@@ -119,6 +93,7 @@ export const getRecipes = async (
                 return { ...recipe, recipeIngredients, recipeTags };
             })
         );
+
         return recipesExtended;
     } catch (error) {
         console.log(error);
@@ -127,77 +102,82 @@ export const getRecipes = async (
 };
 
 export const createRecipe = async (
-    recipe: Recipe
-): Promise<Recipe | undefined> => {
-    const db = await dbPromise;
-    const result = await db.run(
-        "INSERT INTO Recipes (name, description, duration, portion, image) VALUES (?, ?, ?, ?, ?)",
-        [
-            recipe.name,
-            recipe.description,
-            recipe.duration,
-            recipe.portion,
-            recipe.image,
-        ]
-    );
+    recipe: Pick<Recipe, "name" | "description" | "duration" | "portion" | "image">
+): Promise<Recipe | null> => {
+    const createdRecipe = await prisma.recipes.create({
+        data: {
+            name: recipe.name,
+            description: recipe.description,
+            duration: recipe.duration,
+            portion: recipe.portion,
+            image: recipe.image,
+        },
+    });
 
-    if (!result.lastID) {
-        throw new Error("Failed recipe insert");
-    }
-
-    return await getRecipeById(result.lastID);
+    return getRecipeById(createdRecipe.id);
 };
 
-// Update an existing recipe
 export const updateRecipe = async (
-    recipe: Recipe
-): Promise<Recipe | undefined> => {
-    const db = await dbPromise;
-    await db.run(
-        "UPDATE Recipes SET name = ?, description = ?, duration = ?, portion = ?, image = ? WHERE id = ?",
-        [
-            recipe.name,
-            recipe.description,
-            recipe.duration,
-            recipe.portion,
-            recipe.image,
-            recipe.id,
-        ]
-    );
+    recipe: Pick<Recipe, "id" | "name" | "description" | "duration" | "portion" | "image">
+): Promise<Recipe | null> => {
+    await prisma.recipes.update({
+        where: { id: recipe.id },
+        data: {
+            name: recipe.name,
+            description: recipe.description,
+            duration: recipe.duration,
+            portion: recipe.portion,
+            image: recipe.image,
+        },
+    });
 
-    return await getRecipeById(recipe.id);
+    return getRecipeById(recipe.id);
 };
 
-// Delete a recipe by ID
 export const deleteRecipe = async (id: number): Promise<void> => {
-    const db = await dbPromise;
-    await db.run("DELETE FROM Recipes WHERE id = ?", [id]);
+    await prisma.recipes.delete({ where: { id } });
 };
 
-export const getRecipesByTagId = async (tagId: number): Promise<Recipe[]> => {
-    const db = await dbPromise;
-    const recipes = await db.all<Recipe[]>(
-        `SELECT name, description, duration, portion
-         FROM Recipes r
-         JOIN RecipeTags ur ON r.id = ur.recipeId
-         WHERE ur.tagId = ?`,
-        [tagId]
-    );
+export const getRecipesByTagId = async (
+    tagId: number
+): Promise<Pick<Recipe, "name" | "description" | "duration" | "portion">[]> => {
+    const recipeTags = await prisma.recipeTags.findMany({
+        where: { tagId },
+        include: {
+            recipe: {
+                select: {
+                    name: true,
+                    description: true,
+                    duration: true,
+                    portion: true,
+                },
+            },
+        },
+    });
 
-    return recipes;
+    return recipeTags
+        .filter((rt) => rt.recipe !== null)
+        .map((rt) => rt.recipe!);
 };
 
 export const getRecipesByIngredientId = async (
     ingredientId: number
-): Promise<Recipe[]> => {
-    const db = await dbPromise;
-    const recipes = await db.all<Recipe[]>(
-        `SELECT name, description, duration, portion
-         FROM Recipes r
-         JOIN RecipeIngredients ur ON r.id = ur.recipeId
-         WHERE ur.ingredientId = ?`,
-        [ingredientId]
-    );
+): Promise<Pick<Recipe, "name" | "description" | "duration" | "portion">[]> => {
+    const recipeIngredients = await prisma.recipeIngredients.findMany({
+        where: { ingredientId },
+        include: {
+            recipe: {
+                select: {
+                    name: true,
+                    description: true,
+                    duration: true,
+                    portion: true,
+                },
+            },
+        },
+    });
 
-    return recipes;
+    return recipeIngredients
+        .filter((ri) => ri.recipe !== null)
+        .map((ri) => ri.recipe!);
 };

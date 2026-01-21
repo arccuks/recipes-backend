@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Users {
+  id            Int     @id @default(autoincrement())
+  name          String?
+  surname       String?
+  username      String? @unique
+  password      String? @db.VarChar(255)
+  email         String? @unique
+  loginAttempts Int?    @default(0)
+  oauthProvider String?
+  oauthUserId   String?
+
+  userRoles         UserRoles[]
+  userRefreshTokens UserRefreshTokens[]
+}
+
+model Roles {
+  id   Int     @id @default(autoincrement())
+  name String?
+  code String? @unique
+
+  userRoles       UserRoles[]
+  rolePermissions RolePermissions[]
+}
+
+model Permissions {
+  id   Int     @id @default(autoincrement())
+  name String?
+  code String?
+
+  rolePermissions RolePermissions[]
+}
+
+model UserRoles {
+  id     Int  @id @default(autoincrement())
+  userId Int?
+  roleId Int?
+
+  user Users? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Roles? @relation(fields: [roleId], references: [id], onDelete: Cascade)
+}
+
+model RolePermissions {
+  id           Int  @id @default(autoincrement())
+  permissionId Int?
+  roleId       Int?
+
+  permission Permissions? @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  role       Roles?       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+}
+
+model Recipes {
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String  @db.Text
+  duration    Int     @default(0)
+  portion     Int     @default(0)
+  image       String? @db.VarChar(500)
+
+  recipeIngredients RecipeIngredients[]
+  recipeTags        RecipeTags[]
+}
+
+model Ingredients {
+  id   Int    @id @default(autoincrement())
+  name String
+
+  recipeIngredients RecipeIngredients[]
+}
+
+model RecipeIngredients {
+  id           Int    @id @default(autoincrement())
+  recipeId     Int?
+  ingredientId Int?
+  amount       Float
+  uom          String @default("")
+
+  recipe     Recipes?     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient Ingredients? @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+}
+
+model Tags {
+  id   Int    @id @default(autoincrement())
+  name String
+
+  recipeTags RecipeTags[]
+}
+
+model RecipeTags {
+  id       Int  @id @default(autoincrement())
+  recipeId Int?
+  tagId    Int?
+
+  recipe Recipes? @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  tag    Tags?    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+}
+
+model LoginAttempts {
+  id          Int     @id @default(autoincrement())
+  ip          String?
+  username    String?
+  attemptTime BigInt?
+  success     Int?
+}
+
+model UserRefreshTokens {
+  id               Int       @id @default(autoincrement())
+  userId           Int
+  refreshTokenHash String    @db.VarChar(255)
+  deviceInfo       String?   @db.VarChar(500)
+  createdAt        DateTime? @default(now())
+  lastUsed         DateTime? @default(now())
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

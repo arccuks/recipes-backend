@@ -1,100 +1,76 @@
-import { dbPromise } from "../config/database";
-import { Tables } from "../enums/Tables";
-import { create, getAll, getById, remove, update } from "./baseModel";
+import prisma from "../config/prisma";
+import type { UserRefreshTokens } from "../generated/prisma";
 
-export interface UserRefreshToken {
-    id: number;
+export type UserRefreshToken = UserRefreshTokens;
+
+export interface UserRefreshTokenCreate {
     userId: number;
     refreshTokenHash: string;
-    deviceInfo: string;
-    createdAt: Date;
-    lastUsed: Date;
+    deviceInfo: string | null;
 }
 
 export const getUserRefreshTokenById = async (
     id: number
-): Promise<UserRefreshToken | undefined> => {
-    return await getById<UserRefreshToken>(Tables.UserRefreshTokens, id);
+): Promise<UserRefreshToken | null> => {
+    return prisma.userRefreshTokens.findUnique({ where: { id } });
 };
 
 export const getUserRefreshTokens = async (): Promise<UserRefreshToken[]> => {
-    return await getAll<UserRefreshToken>(Tables.UserRefreshTokens);
+    return prisma.userRefreshTokens.findMany();
 };
 
 export const createUserRefreshToken = async (
-    userRefreshToken: UserRefreshToken
-): Promise<UserRefreshToken | undefined> => {
-    const id = await create<UserRefreshToken>(
-        Tables.UserRefreshTokens,
-        userRefreshToken,
-        [
-            "id",
-            "userId",
-            "refreshTokenHash",
-            "deviceInfo",
-            "createdAt",
-            "lastUsed",
-        ]
-    );
-    return await getUserRefreshTokenById(id);
+    userRefreshToken: UserRefreshTokenCreate
+): Promise<UserRefreshToken> => {
+    return prisma.userRefreshTokens.create({
+        data: {
+            userId: userRefreshToken.userId,
+            refreshTokenHash: userRefreshToken.refreshTokenHash,
+            deviceInfo: userRefreshToken.deviceInfo,
+        },
+    });
 };
 
 export const updateUserRefreshToken = async (
     userRefreshToken: UserRefreshToken
-): Promise<UserRefreshToken | undefined> => {
-    await update<UserRefreshToken>(
-        Tables.UserRefreshTokens,
-        userRefreshToken,
-        "id",
-        ["userId", "refreshTokenHash", "deviceInfo", "createdAt", "lastUsed"]
-    );
-
-    return await getUserRefreshTokenById(userRefreshToken.id);
+): Promise<UserRefreshToken> => {
+    return prisma.userRefreshTokens.update({
+        where: { id: userRefreshToken.id },
+        data: {
+            userId: userRefreshToken.userId,
+            refreshTokenHash: userRefreshToken.refreshTokenHash,
+            deviceInfo: userRefreshToken.deviceInfo,
+            lastUsed: userRefreshToken.lastUsed,
+        },
+    });
 };
 
-export const deleteUserRefreshToken = async (
-    id: number | string
-): Promise<void> => {
-    await remove(Tables.UserRefreshTokens, id);
+export const deleteUserRefreshToken = async (id: number): Promise<void> => {
+    await prisma.userRefreshTokens.delete({ where: { id } });
 };
 
 export const deleteUserRefreshTokenByUserIdAndId = async (
     userId: number,
-    id: number | string
+    id: number
 ): Promise<void> => {
-    const db = await dbPromise;
-    await db.run(
-        `DELETE FROM ${Tables.UserRefreshTokens} WHERE id = ? and userId = ?`,
-        [id, userId]
-    );
+    await prisma.userRefreshTokens.deleteMany({
+        where: { id, userId },
+    });
 };
 
-export const getUserRefreshTokenByUserId = async (userId: number) => {
-    const db = await dbPromise;
-    const userRefreshTOken = await db.all<UserRefreshToken[]>(
-        `SELECT * FROM ${Tables.UserRefreshTokens} WHERE userId = ?`,
-        [userId]
-    );
-
-    if (!userRefreshTOken) {
-        return null;
-    }
-
-    return userRefreshTOken;
+export const getUserRefreshTokenByUserId = async (
+    userId: number
+): Promise<UserRefreshToken[]> => {
+    return prisma.userRefreshTokens.findMany({ where: { userId } });
 };
 
 export const getUserRefreshTokenByUserIdAndDeviceInfo = async (
-    refreshToken: UserRefreshToken
-) => {
-    const db = await dbPromise;
-    const userRefreshTOken = await db.get<UserRefreshToken>(
-        `SELECT * FROM ${Tables.UserRefreshTokens} WHERE userId = ? AND deviceInfo = ?`,
-        [refreshToken.userId, refreshToken.deviceInfo]
-    );
-
-    if (!userRefreshTOken) {
-        return null;
-    }
-
-    return userRefreshTOken;
+    refreshToken: Pick<UserRefreshToken, "userId" | "deviceInfo">
+): Promise<UserRefreshToken | null> => {
+    return prisma.userRefreshTokens.findFirst({
+        where: {
+            userId: refreshToken.userId,
+            deviceInfo: refreshToken.deviceInfo,
+        },
+    });
 };

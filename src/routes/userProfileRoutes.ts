@@ -6,11 +6,11 @@ import { authenticateJWT, AuthRequest } from '../middleware/authMiddleware';
 // Types - Interface Segregation Principle
 interface UserProfileResponse {
     id: number;
-    username: string;
-    name: string;
-    surname: string;
-    email: string;
-    roles: string[];
+    username: string | null;
+    name: string | null;
+    surname: string | null;
+    email: string | null;
+    roles: (string | null)[];
     oauthProvider?: string | null;
     createdAt?: string;
 }
@@ -113,7 +113,7 @@ class UserProfileService {
             return false;
         }
 
-        return await bcrypt.compare(currentPassword, user.password);
+        return await bcrypt.compare(currentPassword, user.password || "");
     }
 
     /**

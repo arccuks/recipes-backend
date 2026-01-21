@@ -1,49 +1,59 @@
-import { dbPromise } from "../config/database";
-import { Tables } from "../enums/Tables";
-import { create, getAll, getById, remove, update } from "./baseModel";
-import { Permission } from "./permissionModel";
+import prisma from "../config/prisma";
+import type { Permission } from "./permissionModel";
 import { getRolePermissionsByRoleId } from "./rolePermissions";
 
 export interface Role {
     id: number;
-    name: string;
-    code: string;
+    name: string | null;
+    code: string | null;
     permissions?: Permission[];
 }
 
-export const getRoleById = async (id: number): Promise<Role | undefined> => {
-    const role = await getById<Role>(Tables.Roles, id);
-    if (!role) throw new Error("Role not found");
+export const getRoleById = async (id: number): Promise<Role | null> => {
+    const role = await prisma.roles.findUnique({ where: { id } });
+    if (!role) return null;
 
-    role.permissions = await getRolePermissionsByRoleId(role.id);
-    return role;
+    const permissions = await getRolePermissionsByRoleId(role.id);
+    return { ...role, permissions };
 };
 
-export const getRoleByCode = async (
-    code: string
-): Promise<Role | undefined> => {
-    const db = await dbPromise;
-    return db.get<Role>(`SELECT * FROM ${Tables.Roles} WHERE code = ?`, [code]);
+export const getRoleByCode = async (code: string): Promise<Role | null> => {
+    return prisma.roles.findUnique({ where: { code } });
 };
 
 export const getRoles = async (): Promise<Role[]> => {
-    const roles = await getAll<Role>(Tables.Roles);
-    for (const role of roles) {
-        role.permissions = await getRolePermissionsByRoleId(role.id);
-    }
-    return roles;
+    const roles = await prisma.roles.findMany();
+
+    const rolesWithPermissions = await Promise.all(
+        roles.map(async (role) => {
+            const permissions = await getRolePermissionsByRoleId(role.id);
+            return { ...role, permissions };
+        })
+    );
+
+    return rolesWithPermissions;
 };
 
-export const createRole = async (role: Role): Promise<Role | undefined> => {
-    await create<Role>(Tables.Roles, role, ["name", "code"]);
-    return getRoleByCode(role.code);
+export const createRole = async (
+    role: Pick<Role, "name" | "code">
+): Promise<Role> => {
+    return prisma.roles.create({
+        data: {
+            name: role.name,
+            code: role.code,
+        },
+    });
 };
 
-export const updateRole = async (role: Role): Promise<Role | undefined> => {
-    await update<Role>(Tables.Roles, role, "id", ["name"]);
-    return getRoleByCode(role.code);
+export const updateRole = async (
+    role: Pick<Role, "id" | "name">
+): Promise<Role> => {
+    return prisma.roles.update({
+        where: { id: role.id },
+        data: { name: role.name },
+    });
 };
 
 export const deleteRole = async (id: number): Promise<void> => {
-    await remove(Tables.Roles, id);
+    await prisma.roles.delete({ where: { id } });
 };

@@ -4,7 +4,6 @@ import { config } from "dotenv";
 import express from "express";
 import session from "express-session";
 import path from "path";
-import { initDb } from "./config/database";
 import authRoutes from "./routes/authRoutes";
 import ingredientRoutes from "./routes/ingredientRoutes";
 import loginAttemptRoutes from "./routes/loginAttemptRoutes";
@@ -25,7 +24,8 @@ const app = express();
 app.set("trust proxy", true);
 
 // CORS configuration - Must be first to handle preflight OPTIONS requests
-const allowedOrigins = process.env.ORIGINS?.split(",").map(o => o.trim()) || [];
+const allowedOrigins =
+    process.env.ORIGINS?.split(",").map((o) => o.trim()) || [];
 
 console.log("Allowed CORS origins:", allowedOrigins);
 
@@ -46,7 +46,7 @@ app.use(
         credentials: false, // Not using session cookies, only JWT tokens
         preflightContinue: false,
         optionsSuccessStatus: 204,
-    })
+    }),
 );
 
 // Body parsers
@@ -66,24 +66,10 @@ app.use(
             sameSite: "lax",
         },
         name: "recipe-session",
-    })
+    }),
 );
 
-// app.use(attachUser);
-initDb();
-
-// updateDb(`ALTER TABLE Users DROP COLUMN refreshToken ;`);
-
 app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
-
-// Debug endpoint to check headers (remove in production or protect with auth)
-app.get("/api/debug/headers", (req, res) => {
-    res.json({
-        headers: req.headers,
-        ip: req.ip,
-        ips: req.ips,
-    });
-});
 
 app.use("/api/auth", authRoutes);
 app.use("/api/oauth", oauthRoutes);

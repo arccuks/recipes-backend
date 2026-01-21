@@ -53,7 +53,7 @@ router.post("/login", async (req, res) => {
         });
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password);
+    const isPasswordValid = await bcrypt.compare(password, user.password || "");
 
     await createLoginAttempt({
         ip: req.ip,

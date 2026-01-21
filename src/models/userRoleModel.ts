@@ -1,7 +1,5 @@
-import { dbPromise } from "../config/database";
-import { Tables } from "../enums/Tables";
-import { create, remove } from "./baseModel";
-import { Role } from "./roleModel";
+import prisma from "../config/prisma";
+import type { Role } from "./roleModel";
 import { getRolePermissionsByRoleId } from "./rolePermissions";
 
 export interface UserRole {
@@ -10,27 +8,49 @@ export interface UserRole {
     roleId: number;
 }
 
-export const createUserRole = async (userRole: UserRole): Promise<void> => {
-    await create<UserRole>(Tables.UserRoles, userRole, ["userId", "roleId"]);
+export interface RoleWithUserRoleId extends Role {
+    userRoleId: number;
+}
+
+export const createUserRole = async (
+    userRole: Pick<UserRole, "userId" | "roleId">
+): Promise<void> => {
+    await prisma.userRoles.create({
+        data: {
+            userId: userRole.userId,
+            roleId: userRole.roleId,
+        },
+    });
 };
 
-export const deleteUserRole = async (userRole: UserRole): Promise<void> => {
-    await remove(Tables.UserRoles, userRole.id);
+export const deleteUserRole = async (
+    userRole: Pick<UserRole, "id">
+): Promise<void> => {
+    await prisma.userRoles.delete({ where: { id: userRole.id } });
 };
 
-export const getUserRolesByUserId = async (userId: number): Promise<Role[]> => {
-    const db = await dbPromise;
-    const roles = await db.all<Role[]>(
-        `SELECT r.id, r.name, r.code, ur.id as userRoleId
-         FROM ${Tables.Roles} r
-         JOIN ${Tables.UserRoles} ur ON r.id = ur.roleId
-         WHERE ur.userId = ?`,
-        [userId]
+export const getUserRolesByUserId = async (
+    userId: number
+): Promise<RoleWithUserRoleId[]> => {
+    const userRoles = await prisma.userRoles.findMany({
+        where: { userId },
+        include: { role: true },
+    });
+
+    const rolesWithPermissions = await Promise.all(
+        userRoles
+            .filter((ur) => ur.role !== null)
+            .map(async (ur) => {
+                const permissions = await getRolePermissionsByRoleId(ur.role!.id);
+                return {
+                    id: ur.role!.id,
+                    name: ur.role!.name,
+                    code: ur.role!.code,
+                    userRoleId: ur.id,
+                    permissions,
+                };
+            })
     );
 
-    for (const role of roles) {
-        role.permissions = await getRolePermissionsByRoleId(role.id);
-    }
-
-    return roles;
+    return rolesWithPermissions;
 };

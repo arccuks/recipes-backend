@@ -1,7 +1,5 @@
-import { dbPromise } from "../config/database";
-import { Tables } from "../enums/Tables";
-import { create, remove } from "./baseModel";
-import { Permission } from "./permissionModel";
+import prisma from "../config/prisma";
+import type { Permission } from "./permissionModel";
 
 export interface RolePermission {
     id: number;
@@ -9,30 +7,41 @@ export interface RolePermission {
     permissionId: number;
 }
 
+export interface PermissionWithRolePermissionId extends Permission {
+    rolePermissionId: number;
+}
+
 export const createRolePermission = async (
-    rolePermission: RolePermission
+    rolePermission: Pick<RolePermission, "roleId" | "permissionId">
 ): Promise<void> => {
-    await create<RolePermission>(Tables.RolePermissions, rolePermission, [
-        "roleId",
-        "permissionId",
-    ]);
+    await prisma.rolePermissions.create({
+        data: {
+            roleId: rolePermission.roleId,
+            permissionId: rolePermission.permissionId,
+        },
+    });
 };
 
 export const deleteRolePermissions = async (
-    rolePermission: RolePermission
+    rolePermission: Pick<RolePermission, "id">
 ): Promise<void> => {
-    await remove(Tables.RolePermissions, rolePermission.id);
+    await prisma.rolePermissions.delete({ where: { id: rolePermission.id } });
 };
 
 export const getRolePermissionsByRoleId = async (
     roleId: number
-): Promise<Permission[]> => {
-    const db = await dbPromise;
-    return db.all<Permission[]>(
-        `SELECT p.id, p.name, p.code, rp.id as rolePermissionId
-         FROM ${Tables.Permissions} p
-         JOIN ${Tables.RolePermissions} rp ON p.id = rp.permissionId
-         WHERE rp.roleId = ?`,
-        [roleId]
-    );
+): Promise<PermissionWithRolePermissionId[]> => {
+    const rolePermissions = await prisma.rolePermissions.findMany({
+        where: { roleId },
+        include: { permission: true },
+    });
+
+    return rolePermissions
+        .filter((rp) => rp.permission !== null)
+        .map((rp) => ({
+            id: rp.permission!.id,
+            name: rp.permission!.name,
+            code: rp.permission!.code,
+            rolePermissionId: rp.id,
+        }));
 };

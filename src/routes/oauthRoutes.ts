@@ -146,7 +146,6 @@ class OAuthService {
         const role = await getRoleByCode(roleCode);
         if (role) {
           await createUserRole({
-            id: 0,
             userId,
             roleId: role.id,
           });

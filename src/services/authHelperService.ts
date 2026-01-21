@@ -1,8 +1,7 @@
 import bcrypt from "bcryptjs";
 import { IncomingHttpHeaders } from "http";
 import { UAParser } from "ua-parser-js";
-import { dbPromise } from "../config/database";
-import { Tables } from "../enums/Tables";
+import prisma from "../config/prisma";
 import { updateUser, User } from "../models/userModel";
 
 const MAX_ATTEMPTS = parseInt(process.env.LOGIN_REATTEMPT_COUNT || "3");
@@ -16,16 +15,17 @@ export const checkBlockedByIp = async (
     timeoutSeconds: number,
     maxAttempts: number
 ): Promise<boolean> => {
-    const db = await dbPromise;
     const sinceTime = Date.now() - timeoutSeconds * 1000;
 
-    const result = await db.get(
-        `SELECT COUNT(*) as count FROM ${Tables.LoginAttempts}
-         WHERE attemptTime > ? AND success = 0 AND ip = ?`,
-        [sinceTime, ip]
-    );
+    const count = await prisma.loginAttempts.count({
+        where: {
+            attemptTime: { gt: sinceTime },
+            success: 0,
+            ip: ip,
+        },
+    });
 
-    return result.count >= maxAttempts;
+    return count >= maxAttempts;
 };
 
 export const unblockUser = async (user: User) => {
@@ -34,7 +34,7 @@ export const unblockUser = async (user: User) => {
 };
 
 export const checkBlockedUser = (user: User, maxAttempts: number): boolean => {
-    return user.loginAttempts >= maxAttempts;
+    return (user.loginAttempts || 0) >= maxAttempts;
 };
 
 export const hashToken = async (token: string) => {

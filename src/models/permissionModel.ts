@@ -1,47 +1,44 @@
-import { dbPromise } from "../config/database";
-import { Tables } from "../enums/Tables";
-import { create, getAll, getById, remove, update } from "./baseModel";
+import prisma from "../config/prisma";
+import type { Permissions } from "../generated/prisma";
 
-export interface Permission {
-    id: number;
-    name: string;
-    code: string;
-}
+export type Permission = Permissions;
 
 export const getPermissionById = async (
     id: number
-): Promise<Permission | undefined> => {
-    return await getById<Permission>(Tables.Permissions, id);
+): Promise<Permission | null> => {
+    return prisma.permissions.findUnique({ where: { id } });
 };
 
 export const getPermissionByCode = async (
     code: string
-): Promise<Permission | undefined> => {
-    const db = await dbPromise;
-    return db.get<Permission>(
-        `SELECT * FROM ${Tables.Permissions} WHERE code = ?`,
-        [code]
-    );
+): Promise<Permission | null> => {
+    return prisma.permissions.findFirst({ where: { code } });
 };
 
 export const getPermissions = async (): Promise<Permission[]> => {
-    return await getAll<Permission>(Tables.Permissions);
+    return prisma.permissions.findMany();
 };
 
 export const createPermission = async (
-    permission: Permission
-): Promise<Permission | undefined> => {
-    await create<Permission>(Tables.Permissions, permission, ["name", "code"]);
-    return await getPermissionByCode(permission.code);
+    permission: Pick<Permission, "name" | "code">
+): Promise<Permission> => {
+    return prisma.permissions.create({
+        data: {
+            name: permission.name,
+            code: permission.code,
+        },
+    });
 };
 
 export const updatePermission = async (
-    permission: Permission
-): Promise<Permission | undefined> => {
-    await update<Permission>(Tables.Permissions, permission, "id", ["name"]);
-    return await getPermissionById(permission.id);
+    permission: Pick<Permission, "id" | "name">
+): Promise<Permission> => {
+    return prisma.permissions.update({
+        where: { id: permission.id },
+        data: { name: permission.name },
+    });
 };
 
 export const deletePermission = async (id: number): Promise<void> => {
-    await remove(Tables.Permissions, id);
+    await prisma.permissions.delete({ where: { id } });
 };

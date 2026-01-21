@@ -71,7 +71,7 @@ router.delete("/:id", async (req, res) => {
     const { id } = req.params;
 
     try {
-        await deleteIngredient(id);
+        await deleteIngredient(parseInt(id));
         res.status(200).json({ message: "Ingredient deleted successfully" });
     } catch (err) {
         console.error(err);

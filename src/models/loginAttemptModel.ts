@@ -1,10 +1,7 @@
-import { dbPromise } from "../config/database";
-import { Tables } from "../enums/Tables";
-import { create, getAll, getById, remove, update } from "./baseModel";
+import prisma from "../config/prisma";
+import type { LoginAttempts } from "../generated/prisma";
 
-export interface LoginAttempt extends LoginAttemptCreateModel {
-    id: number;
-}
+export type LoginAttempt = LoginAttempts;
 
 export interface LoginAttemptCreateModel {
     ip?: string;
@@ -15,41 +12,45 @@ export interface LoginAttemptCreateModel {
 
 export const getLoginAttemptById = async (
     id: number
-): Promise<LoginAttempt | undefined> => {
-    return getById<LoginAttempt>(Tables.LoginAttempts, id);
+): Promise<LoginAttempt | null> => {
+    return prisma.loginAttempts.findUnique({ where: { id } });
 };
 
 export const getLoginAttempts = async (): Promise<LoginAttempt[]> => {
-    const loginAttempts = await getAll<LoginAttempt>(Tables.LoginAttempts);
-    return loginAttempts.sort((a, b) => b.attemptTime - a.attemptTime);
+    return prisma.loginAttempts.findMany({
+        orderBy: { attemptTime: "desc" },
+    });
 };
 
 export const createLoginAttempt = async (
     loginAttempt: LoginAttemptCreateModel
-): Promise<LoginAttempt | undefined> => {
-    const id = await create<LoginAttemptCreateModel>(
-        Tables.LoginAttempts,
-        loginAttempt,
-        ["id", "ip", "username", "attemptTime", "success"]
-    );
-    return await getLoginAttemptById(id);
+): Promise<LoginAttempt> => {
+    return prisma.loginAttempts.create({
+        data: {
+            ip: loginAttempt.ip,
+            username: loginAttempt.username,
+            attemptTime: loginAttempt.attemptTime,
+            success: loginAttempt.success,
+        },
+    });
 };
 
 export const updateLoginAttempt = async (
     loginAttempt: LoginAttempt
-): Promise<LoginAttempt | undefined> => {
-    await update<LoginAttempt>(Tables.LoginAttempts, loginAttempt, "id", [
-        "ip",
-        "username",
-        "attemptTime",
-        "success",
-    ]);
-
-    return await getLoginAttemptById(loginAttempt.id);
+): Promise<LoginAttempt> => {
+    return prisma.loginAttempts.update({
+        where: { id: loginAttempt.id },
+        data: {
+            ip: loginAttempt.ip,
+            username: loginAttempt.username,
+            attemptTime: loginAttempt.attemptTime,
+            success: loginAttempt.success,
+        },
+    });
 };
 
 export const deleteLoginAttempt = async (id: number): Promise<void> => {
-    await remove(Tables.LoginAttempts, id);
+    await prisma.loginAttempts.delete({ where: { id } });
 };
 
 export const checkBlocked = async (
@@ -58,16 +59,15 @@ export const checkBlocked = async (
     timeoutSeconds: number,
     maxAttempts: number
 ): Promise<boolean> => {
-    const db = await dbPromise;
     const sinceTime = Date.now() - timeoutSeconds * 1000;
 
-    const result = await db.get(
-        `SELECT COUNT(*) as count FROM ${Tables.LoginAttempts} 
-             WHERE attemptTime > ? 
-             AND success = 0 
-             AND (ip = ? OR username = ?)`,
-        [sinceTime, ip, username]
-    );
+    const count = await prisma.loginAttempts.count({
+        where: {
+            attemptTime: { gt: sinceTime },
+            success: 0,
+            OR: [{ ip: ip }, { username: username }],
+        },
+    });
 
-    return result.count >= maxAttempts;
+    return count >= maxAttempts;
 };
