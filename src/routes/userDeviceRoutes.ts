@@ -12,9 +12,9 @@ import { ResponseApp } from "./authRoutes";
 const router = express.Router();
 router.use(authenticateJWT, authorizeRole(Roles.admin));
 
-// Create a new user
+// Get user devices
 router.post<string, Id>("/:id", async (req, res) => {
-    const userId = req.params.id;
+    const userId = parseInt(req.params.id);
     try {
         const users = await getUserRefreshTokenByUserId(userId);
         res.status(200).json(
@@ -34,11 +34,11 @@ router.post<string, Id>("/:id", async (req, res) => {
 router.delete<string, Id, ResponseApp, UserRole>(
     "/:userId/:id",
     async (req, res) => {
-        const userId = req.params.userId;
-        const id = req.params.id;
+        const userId = parseInt(req.params.userId);
+        const id = parseInt(req.params.id);
 
         try {
-            await deleteUserRefreshTokenByUserIdAndId(userId!, id);
+            await deleteUserRefreshTokenByUserIdAndId(userId, id);
             res.status(200).json({ message: "Loma dzēsta" });
         } catch {
             res.status(500).json({ message: "Lomu neizdevās dzēst" });
