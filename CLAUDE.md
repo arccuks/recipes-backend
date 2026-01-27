@@ -66,6 +66,8 @@ MariaDB database running in Docker container. Schema defined in `prisma/schema.p
 
 Prisma client is generated to `src/generated/prisma/` - run `npm run prisma:generate` after schema changes.
 
+**Local vs Production DB**: Set `DB_MODE=LOCAL` to load `.env.local` overrides for local development database. Without this flag, production `.env` values are used.
+
 ### API Routes
 
 All routes prefixed with `/api/`:
@@ -85,6 +87,7 @@ ACCESS_TOKEN_SECRET_EXPIRES_IN, REFRESH_TOKEN_SECRET_EXPIRES_IN
 
 # Database (MariaDB)
 DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_CONNECTION_LIMIT
+DB_MODE  # Set to "LOCAL" to use .env.local overrides
 
 # Server
 PORT, ORIGINS (comma-separated CORS origins)

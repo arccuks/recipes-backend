@@ -14,5 +14,10 @@
             "*": ["./node_modules/*", "./src/types/*"]
         }
     },
-    "include": ["src/**/*"]
+    "include": ["src/**/*"],
+    "ts-node": {
+        "compilerOptions": {
+            "module": "CommonJS"
+        }
+    }
 }

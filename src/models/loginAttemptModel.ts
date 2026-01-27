@@ -1,7 +1,10 @@
 import prisma from "../config/prisma";
 import type { LoginAttempts } from "../generated/prisma";
 
-export type LoginAttempt = LoginAttempts;
+// Serialized type with number instead of bigint for JSON compatibility
+export type LoginAttempt = Omit<LoginAttempts, "attemptTime"> & {
+    attemptTime: number | null;
+};
 
 export interface LoginAttemptCreateModel {
     ip?: string;
@@ -10,22 +13,30 @@ export interface LoginAttemptCreateModel {
     success: boolean;
 }
 
+// Convert BigInt fields to Number for JSON serialization
+const serializeLoginAttempt = (attempt: LoginAttempts): LoginAttempt => ({
+    ...attempt,
+    attemptTime: attempt.attemptTime ? Number(attempt.attemptTime) : null,
+});
+
 export const getLoginAttemptById = async (
     id: number,
 ): Promise<LoginAttempt | null> => {
-    return prisma.loginAttempts.findUnique({ where: { id } });
+    const attempt = await prisma.loginAttempts.findUnique({ where: { id } });
+    return attempt ? serializeLoginAttempt(attempt) : null;
 };
 
 export const getLoginAttempts = async (): Promise<LoginAttempt[]> => {
-    return prisma.loginAttempts.findMany({
+    const attempts = await prisma.loginAttempts.findMany({
         orderBy: { attemptTime: "desc" },
     });
+    return attempts.map(serializeLoginAttempt);
 };
 
 export const createLoginAttempt = async (
     loginAttempt: LoginAttemptCreateModel,
 ): Promise<LoginAttempt> => {
-    return prisma.loginAttempts.create({
+    const created = await prisma.loginAttempts.create({
         data: {
             ip: loginAttempt.ip,
             username: loginAttempt.username,
@@ -33,12 +44,13 @@ export const createLoginAttempt = async (
             success: loginAttempt.success,
         },
     });
+    return serializeLoginAttempt(created);
 };
 
 export const updateLoginAttempt = async (
     loginAttempt: LoginAttempt,
 ): Promise<LoginAttempt> => {
-    return prisma.loginAttempts.update({
+    const updated = await prisma.loginAttempts.update({
         where: { id: loginAttempt.id },
         data: {
             ip: loginAttempt.ip,
@@ -47,6 +59,7 @@ export const updateLoginAttempt = async (
             success: loginAttempt.success,
         },
     });
+    return serializeLoginAttempt(updated);
 };
 
 export const deleteLoginAttempt = async (id: number): Promise<void> => {

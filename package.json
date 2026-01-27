@@ -1,15 +1,13 @@
 {
     "name": "recipes-back-nodejs",
     "version": "1.0.0",
-    "type": "commonjs",
+    "type": "module",
     "main": "dist/index.js",
     "scripts": {
         "dev": "npx nodemon",
         "debug": "nodemon --config nodemon.json",
-        "build": "rimraf dist && ncc build src/index.ts -o dist",
-        "clear-nodem": "rimraf node_modules",
         "start": "node dist/index.js",
-        "stop": "pkill -f 'node dist/index.js'",
+        "build": "ncc build src/index.ts -o dist",
         "prisma:generate": "prisma generate",
         "prisma:studio": "prisma studio",
         "prisma:pull": "prisma db pull",
@@ -45,7 +43,6 @@
         "globals": "17.x.x",
         "nodemon": "3.x.x",
         "prisma": "^7.3.0",
-        "rimraf": "6.x.x",
         "ts-node": "10.x.x",
         "typescript": "5.x.x",
         "typescript-eslint": "8.x.x"
