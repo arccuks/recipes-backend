@@ -10,7 +10,7 @@ export interface UserRefreshTokenCreate {
 }
 
 export const getUserRefreshTokenById = async (
-    id: number
+    id: number,
 ): Promise<UserRefreshToken | null> => {
     return prisma.userRefreshTokens.findUnique({ where: { id } });
 };
@@ -20,7 +20,7 @@ export const getUserRefreshTokens = async (): Promise<UserRefreshToken[]> => {
 };
 
 export const createUserRefreshToken = async (
-    userRefreshToken: UserRefreshTokenCreate
+    userRefreshToken: UserRefreshTokenCreate,
 ): Promise<UserRefreshToken> => {
     return prisma.userRefreshTokens.create({
         data: {
@@ -32,7 +32,7 @@ export const createUserRefreshToken = async (
 };
 
 export const updateUserRefreshToken = async (
-    userRefreshToken: UserRefreshToken
+    userRefreshToken: UserRefreshToken,
 ): Promise<UserRefreshToken> => {
     return prisma.userRefreshTokens.update({
         where: { id: userRefreshToken.id },
@@ -51,7 +51,7 @@ export const deleteUserRefreshToken = async (id: number): Promise<void> => {
 
 export const deleteUserRefreshTokenByUserIdAndId = async (
     userId: number,
-    id: number
+    id: number,
 ): Promise<void> => {
     await prisma.userRefreshTokens.deleteMany({
         where: { id, userId },
@@ -59,13 +59,13 @@ export const deleteUserRefreshTokenByUserIdAndId = async (
 };
 
 export const getUserRefreshTokenByUserId = async (
-    userId: number
+    userId: number,
 ): Promise<UserRefreshToken[]> => {
     return prisma.userRefreshTokens.findMany({ where: { userId } });
 };
 
 export const getUserRefreshTokenByUserIdAndDeviceInfo = async (
-    refreshToken: Pick<UserRefreshToken, "userId" | "deviceInfo">
+    refreshToken: Pick<UserRefreshToken, "userId" | "deviceInfo">,
 ): Promise<UserRefreshToken | null> => {
     return prisma.userRefreshTokens.findFirst({
         where: {

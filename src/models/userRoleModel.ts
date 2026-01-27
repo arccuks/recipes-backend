@@ -13,7 +13,7 @@ export interface RoleWithUserRoleId extends Role {
 }
 
 export const createUserRole = async (
-    userRole: Pick<UserRole, "userId" | "roleId">
+    userRole: Pick<UserRole, "userId" | "roleId">,
 ): Promise<void> => {
     await prisma.userRoles.create({
         data: {
@@ -24,13 +24,13 @@ export const createUserRole = async (
 };
 
 export const deleteUserRole = async (
-    userRole: Pick<UserRole, "id">
+    userRole: Pick<UserRole, "id">,
 ): Promise<void> => {
     await prisma.userRoles.delete({ where: { id: userRole.id } });
 };
 
 export const getUserRolesByUserId = async (
-    userId: number
+    userId: number,
 ): Promise<RoleWithUserRoleId[]> => {
     const userRoles = await prisma.userRoles.findMany({
         where: { userId },
@@ -41,7 +41,9 @@ export const getUserRolesByUserId = async (
         userRoles
             .filter((ur) => ur.role !== null)
             .map(async (ur) => {
-                const permissions = await getRolePermissionsByRoleId(ur.role!.id);
+                const permissions = await getRolePermissionsByRoleId(
+                    ur.role!.id,
+                );
                 return {
                     id: ur.role!.id,
                     name: ur.role!.name,
@@ -49,7 +51,7 @@ export const getUserRolesByUserId = async (
                     userRoleId: ur.id,
                     permissions,
                 };
-            })
+            }),
     );
 
     return rolesWithPermissions;

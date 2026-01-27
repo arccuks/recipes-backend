@@ -1,5 +1,5 @@
 import prisma from "../config/prisma";
-import type { Tags, Recipes } from "../generated/prisma";
+import type { Recipes } from "../generated/prisma";
 
 export interface Tag {
     id: number;
@@ -44,7 +44,9 @@ export const createTag = async (tag: Pick<Tag, "name">): Promise<Tag> => {
     });
 };
 
-export const updateTag = async (tag: Pick<Tag, "id" | "name">): Promise<Tag> => {
+export const updateTag = async (
+    tag: Pick<Tag, "id" | "name">,
+): Promise<Tag> => {
     return prisma.tags.update({
         where: { id: tag.id },
         data: { name: tag.name },

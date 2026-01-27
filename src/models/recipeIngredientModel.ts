@@ -1,5 +1,5 @@
 import prisma from "../config/prisma";
-import { getIngredientById, Ingredient } from "./ingredientModel";
+import { Ingredient } from "./ingredientModel";
 
 export interface RecipeIngredient {
     id: number;
@@ -11,7 +11,7 @@ export interface RecipeIngredient {
 }
 
 export const getRecipeIngredientsByRecipeId = async (
-    recipeId: number
+    recipeId: number,
 ): Promise<RecipeIngredient[]> => {
     const recipeIngredients = await prisma.recipeIngredients.findMany({
         where: { recipeId },
@@ -30,13 +30,13 @@ export const getRecipeIngredientsByRecipeId = async (
 };
 
 export const getRecipeIngredientById = async (
-    id: number
+    id: number,
 ): Promise<RecipeIngredient | null> => {
     return prisma.recipeIngredients.findUnique({ where: { id } });
 };
 
 export const updateRecipeIngredient = async (
-    recipeIngredient: Pick<RecipeIngredient, "id" | "amount" | "uom">
+    recipeIngredient: Pick<RecipeIngredient, "id" | "amount" | "uom">,
 ): Promise<RecipeIngredient | null> => {
     return prisma.recipeIngredients.update({
         where: { id: recipeIngredient.id },
@@ -55,7 +55,7 @@ export const createRecipeIngredient = async (
     recipeIngredient: Pick<
         RecipeIngredient,
         "recipeId" | "ingredientId" | "amount" | "uom"
-    >
+    >,
 ): Promise<void> => {
     await prisma.recipeIngredients.create({
         data: {

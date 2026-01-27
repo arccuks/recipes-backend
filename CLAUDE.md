@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Node.js Express backend for a recipe management application, built with TypeScript and SQLite. The API provides authentication, user management, recipe CRUD operations, and role-based access control.
+Node.js Express backend for a recipe management application, built with TypeScript, Prisma ORM, and MariaDB. Provides authentication, user management, recipe CRUD operations, and role-based access control.
 
 ## Common Commands
 
@@ -18,6 +18,14 @@ npm run build        # Bundle to dist/ using Vercel NCC
 
 # Production
 npm start            # Run compiled dist/index.js
+
+# Database
+npm run db:up        # Start MariaDB container (docker compose up -d)
+npm run db:down      # Stop MariaDB container
+npm run prisma:generate  # Generate Prisma client after schema changes
+npm run prisma:studio    # Open Prisma Studio GUI
+npm run prisma:pull      # Pull schema from existing database
+npm run prisma:push      # Push schema changes to database
 ```
 
 Note: There is no test suite configured in this project.
@@ -29,16 +37,17 @@ Note: There is no test suite configured in this project.
 ```
 src/
 ├── routes/      # Express route handlers (API endpoints)
-├── models/      # Database operations with generic baseModel
+├── models/      # Database operations using Prisma
 ├── services/    # Business logic (JWT, auth, file/image handling)
 ├── middleware/  # JWT authentication and role authorization
-├── config/      # Database connection, auth config
-└── enums/       # TypeScript enums (Roles, Tables, Id)
+├── config/      # Prisma client, auth config
+├── enums/       # TypeScript enums (Roles, Id)
+└── generated/   # Auto-generated Prisma client (do not edit)
 ```
 
 ### Key Patterns
 
-**Base Model Pattern**: `models/baseModel.ts` provides generic CRUD functions (`getById`, `getAll`, `create`, `update`, `remove`) that entity-specific models extend.
+**Prisma Models**: Models in `src/models/` wrap Prisma client calls. Each model file exports typed functions for database operations. Prisma client is configured in `config/prisma.ts` with MariaDB adapter.
 
 **Authentication Flow**:
 - JWT access tokens (configurable expiry, default 15m) + refresh tokens (31 days)
@@ -50,10 +59,12 @@ src/
 
 ### Database
 
-SQLite database at `./db/recipes2.sqlite`. Schema includes:
+MariaDB database running in Docker container. Schema defined in `prisma/schema.prisma`:
 - User management: `Users`, `Roles`, `Permissions`, `UserRoles`, `RolePermissions`
 - Content: `Recipes`, `Ingredients`, `Tags` with junction tables
 - Tracking: `LoginAttempts`, `UserRefreshTokens`
+
+Prisma client is generated to `src/generated/prisma/` - run `npm run prisma:generate` after schema changes.
 
 ### API Routes
 
@@ -68,8 +79,14 @@ All routes prefixed with `/api/`:
 
 Required in `.env`:
 ```
+# JWT
 ACCESS_TOKEN_SECRET, REFRESH_TOKEN_SECRET
 ACCESS_TOKEN_SECRET_EXPIRES_IN, REFRESH_TOKEN_SECRET_EXPIRES_IN
+
+# Database (MariaDB)
+DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_CONNECTION_LIMIT
+
+# Server
 PORT, ORIGINS (comma-separated CORS origins)
 LOGIN_REATTEMPT_COUNT, LOGIN_REATTEMPT_TIME
 SESSION_SECRET, FRONTEND_URL
@@ -80,3 +97,4 @@ SESSION_SECRET, FRONTEND_URL
 - TypeScript strict mode enabled
 - Some user-facing messages are in Latvian
 - Uploaded images stored in `./uploads/`
+- CI/CD via GitHub Actions deploys to server on push to main

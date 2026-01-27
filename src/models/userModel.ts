@@ -80,7 +80,7 @@ export const createOAuthUser = async (oauthUserData: {
 };
 
 export const getUserByUsername = async (
-    username: string
+    username: string,
 ): Promise<User | null> => {
     const user = await prisma.users.findUnique({ where: { username } });
 
@@ -119,7 +119,7 @@ export const getUserByEmail = async (email: string): Promise<User | null> => {
 
 export const getUserByOAuthId = async (
     oauthProvider: string,
-    oauthUserId: string
+    oauthUserId: string,
 ): Promise<User | null> => {
     const user = await prisma.users.findFirst({
         where: { oauthProvider, oauthUserId },
@@ -141,7 +141,7 @@ export const getUsers = async (): Promise<User[]> => {
         users.map(async (user) => {
             const roles = await getUserRolesByUserId(user.id);
             return { ...user, roles };
-        })
+        }),
     );
 
     return usersWithRoles;
@@ -162,7 +162,7 @@ export const updateUser = async (user: User): Promise<User | null> => {
 
 export const updateUserPassword = async (
     userId: number,
-    hashedPassword: string
+    hashedPassword: string,
 ): Promise<User | null> => {
     await prisma.users.update({
         where: { id: userId },
@@ -194,7 +194,7 @@ export const deleteUser = async (userId: number): Promise<void> => {
 
 export const resetUserPassword = async (
     username: string,
-    password: string
+    password: string,
 ): Promise<void> => {
     try {
         const hashedPassword = await bcrypt.hash(password, 10);

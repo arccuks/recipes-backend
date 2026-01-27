@@ -8,116 +8,119 @@ datasource db {
 }
 
 model Users {
-  id            Int     @id @default(autoincrement())
-  name          String?
-  surname       String?
-  username      String? @unique
-  password      String? @db.VarChar(255)
-  email         String? @unique
-  loginAttempts Int?    @default(0)
-  oauthProvider String?
-  oauthUserId   String?
-
-  userRoles         UserRoles[]
+  id                Int                 @id @default(autoincrement())
+  name              String?             @db.VarChar(255)
+  surname           String?             @db.VarChar(255)
+  username          String?             @unique(map: "username") @db.VarChar(255)
+  password          String?             @db.VarChar(255)
+  email             String?             @unique(map: "email") @db.VarChar(255)
+  loginAttempts     Int?                @default(0)
+  oauthProvider     String?             @db.VarChar(50)
+  oauthUserId       String?             @db.VarChar(255)
   userRefreshTokens UserRefreshTokens[]
+  userRoles         UserRoles[]
 }
 
 model Roles {
-  id   Int     @id @default(autoincrement())
-  name String?
-  code String? @unique
-
-  userRoles       UserRoles[]
+  id              Int               @id @default(autoincrement())
+  name            String?           @db.VarChar(255)
+  code            String?           @unique(map: "code") @db.VarChar(50)
   rolePermissions RolePermissions[]
+  userRoles       UserRoles[]
 }
 
 model Permissions {
-  id   Int     @id @default(autoincrement())
-  name String?
-  code String?
-
+  id              Int               @id @default(autoincrement())
+  name            String?           @db.VarChar(255)
+  code            String?           @db.VarChar(255)
   rolePermissions RolePermissions[]
 }
 
 model UserRoles {
-  id     Int  @id @default(autoincrement())
+  id     Int    @id @default(autoincrement())
   userId Int?
   roleId Int?
+  role   Roles? @relation(fields: [roleId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_UserRoles_Roles")
+  user   Users? @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_UserRoles_Users")
 
-  user Users? @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role Roles? @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@index([roleId], map: "FK_UserRoles_Roles")
+  @@index([userId], map: "FK_UserRoles_Users")
 }
 
 model RolePermissions {
-  id           Int  @id @default(autoincrement())
+  id           Int          @id @default(autoincrement())
   permissionId Int?
   roleId       Int?
+  permission   Permissions? @relation(fields: [permissionId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RolePermissions_Permissions")
+  role         Roles?       @relation(fields: [roleId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RolePermissions_Roles")
 
-  permission Permissions? @relation(fields: [permissionId], references: [id], onDelete: Cascade)
-  role       Roles?       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@index([permissionId], map: "FK_RolePermissions_Permissions")
+  @@index([roleId], map: "FK_RolePermissions_Roles")
 }
 
 model Recipes {
-  id          Int     @id @default(autoincrement())
-  name        String
-  description String  @db.Text
-  duration    Int     @default(0)
-  portion     Int     @default(0)
-  image       String? @db.VarChar(500)
-
+  id                Int                 @id @default(autoincrement())
+  name              String              @db.VarChar(255)
+  description       String              @db.Text
+  duration          Int                 @default(0)
+  portion           Int                 @default(0)
+  image             String?             @db.VarChar(255)
   recipeIngredients RecipeIngredients[]
   recipeTags        RecipeTags[]
 }
 
 model Ingredients {
-  id   Int    @id @default(autoincrement())
-  name String
-
+  id                Int                 @id @default(autoincrement())
+  name              String              @db.VarChar(255)
   recipeIngredients RecipeIngredients[]
 }
 
 model RecipeIngredients {
-  id           Int    @id @default(autoincrement())
+  id           Int          @id @default(autoincrement())
   recipeId     Int?
   ingredientId Int?
-  amount       Float
-  uom          String @default("")
+  amount       Decimal      @db.Decimal(10, 2)
+  uom          String       @default("") @db.VarChar(50)
+  ingredient   Ingredients? @relation(fields: [ingredientId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeIngredients_Ingredients")
+  recipe       Recipes?     @relation(fields: [recipeId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeIngredients_Recipes")
 
-  recipe     Recipes?     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
-  ingredient Ingredients? @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  @@index([ingredientId], map: "FK_RecipeIngredients_Ingredients")
+  @@index([recipeId], map: "FK_RecipeIngredients_Recipes")
 }
 
 model Tags {
-  id   Int    @id @default(autoincrement())
-  name String
-
+  id         Int          @id @default(autoincrement())
+  name       String       @db.VarChar(255)
   recipeTags RecipeTags[]
 }
 
 model RecipeTags {
-  id       Int  @id @default(autoincrement())
-  recipeId Int?
-  tagId    Int?
+  id       Int     @id @default(autoincrement())
+  recipeId Int
+  tagId    Int
+  recipe   Recipes @relation(fields: [recipeId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeTags_Recipes")
+  tag      Tags    @relation(fields: [tagId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeTags_Tags")
 
-  recipe Recipes? @relation(fields: [recipeId], references: [id], onDelete: Cascade)
-  tag    Tags?    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@index([recipeId], map: "FK_RecipeTags_Recipes")
+  @@index([tagId], map: "FK_RecipeTags_Tags")
 }
 
 model LoginAttempts {
-  id          Int     @id @default(autoincrement())
-  ip          String?
-  username    String?
+  id          Int      @id @default(autoincrement())
+  ip          String?  @db.VarChar(45)
+  username    String?  @db.VarChar(255)
   attemptTime BigInt?
-  success     Int?
+  success     Boolean?
 }
 
 model UserRefreshTokens {
   id               Int       @id @default(autoincrement())
   userId           Int
   refreshTokenHash String    @db.VarChar(255)
-  deviceInfo       String?   @db.VarChar(500)
-  createdAt        DateTime? @default(now())
-  lastUsed         DateTime? @default(now())
+  deviceInfo       String?   @db.VarChar(255)
+  createdAt        DateTime? @default(now()) @db.DateTime(0)
+  lastUsed         DateTime? @default(now()) @db.DateTime(0)
+  user             Users     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_UserRefreshTokens_Users")
 
-  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId], map: "FK_UserRefreshTokens_Users")
 }

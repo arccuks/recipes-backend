@@ -13,7 +13,7 @@ export const isBlocked = (user: User): boolean => {
 export const checkBlockedByIp = async (
     ip: string,
     timeoutSeconds: number,
-    maxAttempts: number
+    maxAttempts: number,
 ): Promise<boolean> => {
     const sinceTime = Date.now() - timeoutSeconds * 1000;
 

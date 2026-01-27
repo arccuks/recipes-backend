@@ -28,14 +28,14 @@ export const getRoles = async (): Promise<Role[]> => {
         roles.map(async (role) => {
             const permissions = await getRolePermissionsByRoleId(role.id);
             return { ...role, permissions };
-        })
+        }),
     );
 
     return rolesWithPermissions;
 };
 
 export const createRole = async (
-    role: Pick<Role, "name" | "code">
+    role: Pick<Role, "name" | "code">,
 ): Promise<Role> => {
     return prisma.roles.create({
         data: {
@@ -46,7 +46,7 @@ export const createRole = async (
 };
 
 export const updateRole = async (
-    role: Pick<Role, "id" | "name">
+    role: Pick<Role, "id" | "name">,
 ): Promise<Role> => {
     return prisma.roles.update({
         where: { id: role.id },

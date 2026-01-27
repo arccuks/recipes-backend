@@ -9,7 +9,7 @@ export interface RecipeTag {
 }
 
 export const getRecipeTagsByRecipeId = async (
-    recipeId: number
+    recipeId: number,
 ): Promise<RecipeTag[]> => {
     const recipeTags = await prisma.recipeTags.findMany({
         where: { recipeId },
@@ -25,7 +25,7 @@ export const getRecipeTagsByRecipeId = async (
 };
 
 export const createRecipeTag = async (
-    recipeTag: Pick<RecipeTag, "recipeId" | "tagId">
+    recipeTag: Pick<RecipeTag, "recipeId" | "tagId">,
 ): Promise<void> => {
     await prisma.recipeTags.create({
         data: {

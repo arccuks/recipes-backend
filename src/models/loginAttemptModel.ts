@@ -11,7 +11,7 @@ export interface LoginAttemptCreateModel {
 }
 
 export const getLoginAttemptById = async (
-    id: number
+    id: number,
 ): Promise<LoginAttempt | null> => {
     return prisma.loginAttempts.findUnique({ where: { id } });
 };
@@ -23,7 +23,7 @@ export const getLoginAttempts = async (): Promise<LoginAttempt[]> => {
 };
 
 export const createLoginAttempt = async (
-    loginAttempt: LoginAttemptCreateModel
+    loginAttempt: LoginAttemptCreateModel,
 ): Promise<LoginAttempt> => {
     return prisma.loginAttempts.create({
         data: {
@@ -36,7 +36,7 @@ export const createLoginAttempt = async (
 };
 
 export const updateLoginAttempt = async (
-    loginAttempt: LoginAttempt
+    loginAttempt: LoginAttempt,
 ): Promise<LoginAttempt> => {
     return prisma.loginAttempts.update({
         where: { id: loginAttempt.id },
@@ -57,7 +57,7 @@ export const checkBlocked = async (
     ip: string,
     username: string,
     timeoutSeconds: number,
-    maxAttempts: number
+    maxAttempts: number,
 ): Promise<boolean> => {
     const sinceTime = Date.now() - timeoutSeconds * 1000;
 

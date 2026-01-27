@@ -42,7 +42,9 @@ export const getRecipeById = async (id: number): Promise<Recipe | null> => {
     return { ...recipe, recipeIngredients, recipeTags };
 };
 
-export const getRecipes = async (searchParams: RecipeSearch): Promise<Recipe[]> => {
+export const getRecipes = async (
+    searchParams: RecipeSearch,
+): Promise<Recipe[]> => {
     const where: Prisma.RecipesWhereInput = {};
 
     if (searchParams.name) {
@@ -54,11 +56,17 @@ export const getRecipes = async (searchParams: RecipeSearch): Promise<Recipe[]> 
     }
 
     if (searchParams.durationMin !== undefined) {
-        where.duration = { ...where.duration as object, gte: searchParams.durationMin };
+        where.duration = {
+            ...(where.duration as object),
+            gte: searchParams.durationMin,
+        };
     }
 
     if (searchParams.durationMax !== undefined) {
-        where.duration = { ...where.duration as object, lte: searchParams.durationMax };
+        where.duration = {
+            ...(where.duration as object),
+            lte: searchParams.durationMax,
+        };
     }
 
     if (searchParams.ingredients && searchParams.ingredients.length > 0) {
@@ -87,11 +95,11 @@ export const getRecipes = async (searchParams: RecipeSearch): Promise<Recipe[]> 
         const recipesExtended = await Promise.all(
             recipes.map(async (recipe) => {
                 const recipeIngredients = await getRecipeIngredientsByRecipeId(
-                    recipe.id
+                    recipe.id,
                 );
                 const recipeTags = await getRecipeTagsByRecipeId(recipe.id);
                 return { ...recipe, recipeIngredients, recipeTags };
-            })
+            }),
         );
 
         return recipesExtended;
@@ -102,7 +110,10 @@ export const getRecipes = async (searchParams: RecipeSearch): Promise<Recipe[]> 
 };
 
 export const createRecipe = async (
-    recipe: Pick<Recipe, "name" | "description" | "duration" | "portion" | "image">
+    recipe: Pick<
+        Recipe,
+        "name" | "description" | "duration" | "portion" | "image"
+    >,
 ): Promise<Recipe | null> => {
     const createdRecipe = await prisma.recipes.create({
         data: {
@@ -118,7 +129,10 @@ export const createRecipe = async (
 };
 
 export const updateRecipe = async (
-    recipe: Pick<Recipe, "id" | "name" | "description" | "duration" | "portion" | "image">
+    recipe: Pick<
+        Recipe,
+        "id" | "name" | "description" | "duration" | "portion" | "image"
+    >,
 ): Promise<Recipe | null> => {
     await prisma.recipes.update({
         where: { id: recipe.id },
@@ -139,7 +153,7 @@ export const deleteRecipe = async (id: number): Promise<void> => {
 };
 
 export const getRecipesByTagId = async (
-    tagId: number
+    tagId: number,
 ): Promise<Pick<Recipe, "name" | "description" | "duration" | "portion">[]> => {
     const recipeTags = await prisma.recipeTags.findMany({
         where: { tagId },
@@ -161,7 +175,7 @@ export const getRecipesByTagId = async (
 };
 
 export const getRecipesByIngredientId = async (
-    ingredientId: number
+    ingredientId: number,
 ): Promise<Pick<Recipe, "name" | "description" | "duration" | "portion">[]> => {
     const recipeIngredients = await prisma.recipeIngredients.findMany({
         where: { ingredientId },

@@ -8,7 +8,7 @@ export interface Ingredient {
 }
 
 export const getIngredientById = async (
-    id: number
+    id: number,
 ): Promise<Ingredient | null> => {
     return prisma.ingredients.findUnique({ where: { id } });
 };
@@ -41,7 +41,7 @@ export const getIngredients = async (): Promise<Ingredient[]> => {
 };
 
 export const createIngredient = async (
-    ingredient: Pick<Ingredient, "name">
+    ingredient: Pick<Ingredient, "name">,
 ): Promise<Ingredient> => {
     return prisma.ingredients.create({
         data: { name: ingredient.name },
@@ -49,7 +49,7 @@ export const createIngredient = async (
 };
 
 export const updateIngredient = async (
-    ingredient: Pick<Ingredient, "id" | "name">
+    ingredient: Pick<Ingredient, "id" | "name">,
 ): Promise<Ingredient> => {
     return prisma.ingredients.update({
         where: { id: ingredient.id },

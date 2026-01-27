@@ -12,7 +12,7 @@ export interface PermissionWithRolePermissionId extends Permission {
 }
 
 export const createRolePermission = async (
-    rolePermission: Pick<RolePermission, "roleId" | "permissionId">
+    rolePermission: Pick<RolePermission, "roleId" | "permissionId">,
 ): Promise<void> => {
     await prisma.rolePermissions.create({
         data: {
@@ -23,13 +23,15 @@ export const createRolePermission = async (
 };
 
 export const deleteRolePermissions = async (
-    rolePermission: Pick<RolePermission, "id">
+    rolePermission: Pick<RolePermission, "id">,
 ): Promise<void> => {
-    await prisma.rolePermissions.delete({ where: { id: rolePermission.id } });
+    await prisma.rolePermissions.delete({
+        where: { id: rolePermission.id },
+    });
 };
 
 export const getRolePermissionsByRoleId = async (
-    roleId: number
+    roleId: number,
 ): Promise<PermissionWithRolePermissionId[]> => {
     const rolePermissions = await prisma.rolePermissions.findMany({
         where: { roleId },

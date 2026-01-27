@@ -4,13 +4,13 @@ import type { Permissions } from "../generated/prisma";
 export type Permission = Permissions;
 
 export const getPermissionById = async (
-    id: number
+    id: number,
 ): Promise<Permission | null> => {
     return prisma.permissions.findUnique({ where: { id } });
 };
 
 export const getPermissionByCode = async (
-    code: string
+    code: string,
 ): Promise<Permission | null> => {
     return prisma.permissions.findFirst({ where: { code } });
 };
@@ -20,7 +20,7 @@ export const getPermissions = async (): Promise<Permission[]> => {
 };
 
 export const createPermission = async (
-    permission: Pick<Permission, "name" | "code">
+    permission: Pick<Permission, "name" | "code">,
 ): Promise<Permission> => {
     return prisma.permissions.create({
         data: {
@@ -31,7 +31,7 @@ export const createPermission = async (
 };
 
 export const updatePermission = async (
-    permission: Pick<Permission, "id" | "name">
+    permission: Pick<Permission, "id" | "name">,
 ): Promise<Permission> => {
     return prisma.permissions.update({
         where: { id: permission.id },

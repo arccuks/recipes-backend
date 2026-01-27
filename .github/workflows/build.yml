@@ -24,8 +24,14 @@ jobs:
             - name: Install dependencies
               run: npm ci
 
+            - name: Generate Prisma client
+              run: npm run prisma:generate
+
             - name: Build project
               run: npm run build
+
+            - name: Prepare production files
+              run: cp package.prod.json dist/package.json
 
             - name: Deploy to server via FTP
               if: github.ref == 'refs/heads/main' && github.event_name == 'push'

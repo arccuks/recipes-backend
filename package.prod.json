@@ -1,0 +1,13 @@
+{
+    "name": "recipes-back-nodejs",
+    "version": "1.0.0",
+    "type": "commonjs",
+    "main": "index.js",
+    "scripts": {
+        "start": "node index.js"
+    },
+    "dependencies": {
+        "@prisma/adapter-mariadb": "^7.3.0",
+        "sharp": "0.x.x"
+    }
+}
