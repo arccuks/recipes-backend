@@ -1,6 +1,6 @@
 import bodyParser from "body-parser";
 import cors from "cors";
-import { config } from "dotenv";
+import dotenv from "dotenv";
 import express from "express";
 import session from "express-session";
 import path from "path";
@@ -18,7 +18,8 @@ import userProfileRoutes from "./routes/userProfileRoutes";
 import userRolesRoutes from "./routes/userRolesRoutes";
 import userRoutes from "./routes/userRoutes";
 
-config();
+dotenv.config();
+
 const app = express();
 
 app.set("trust proxy", true);
