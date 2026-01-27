@@ -3,8 +3,8 @@ import type { Tag } from "./tagModel";
 
 export interface RecipeTag {
     id: number;
-    recipeId: number | null;
-    tagId: number | null;
+    recipeId: number;
+    tagId: number;
     tag?: Tag | null;
 }
 

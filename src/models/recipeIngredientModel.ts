@@ -23,7 +23,7 @@ export const getRecipeIngredientsByRecipeId = async (
         id: ri.id,
         recipeId: ri.recipeId,
         ingredientId: ri.ingredientId,
-        amount: ri.amount,
+        amount: ri.amount.toNumber(),
         uom: ri.uom,
         ingredient: ri.ingredient,
     }));
@@ -32,19 +32,28 @@ export const getRecipeIngredientsByRecipeId = async (
 export const getRecipeIngredientById = async (
     id: number,
 ): Promise<RecipeIngredient | null> => {
-    return prisma.recipeIngredients.findUnique({ where: { id } });
+    const ri = await prisma.recipeIngredients.findUnique({ where: { id } });
+    if (!ri) return null;
+    return {
+        ...ri,
+        amount: ri.amount.toNumber(),
+    };
 };
 
 export const updateRecipeIngredient = async (
     recipeIngredient: Pick<RecipeIngredient, "id" | "amount" | "uom">,
 ): Promise<RecipeIngredient | null> => {
-    return prisma.recipeIngredients.update({
+    const ri = await prisma.recipeIngredients.update({
         where: { id: recipeIngredient.id },
         data: {
             amount: recipeIngredient.amount,
             uom: recipeIngredient.uom,
         },
     });
+    return {
+        ...ri,
+        amount: ri.amount.toNumber(),
+    };
 };
 
 export const deleteRecipeIngredient = async (id: number): Promise<void> => {

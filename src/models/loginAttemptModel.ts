@@ -7,7 +7,7 @@ export interface LoginAttemptCreateModel {
     ip?: string;
     username: string;
     attemptTime: number;
-    success: number;
+    success: boolean;
 }
 
 export const getLoginAttemptById = async (
@@ -64,7 +64,7 @@ export const checkBlocked = async (
     const count = await prisma.loginAttempts.count({
         where: {
             attemptTime: { gt: sinceTime },
-            success: 0,
+            success: false,
             OR: [{ ip: ip }, { username: username }],
         },
     });

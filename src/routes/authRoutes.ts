@@ -57,7 +57,7 @@ router.post("/login", async (req, res) => {
 
     await createLoginAttempt({
         ip: req.ip,
-        success: Number(isPasswordValid),
+        success: isPasswordValid,
         username,
         attemptTime: Date.now(),
     });

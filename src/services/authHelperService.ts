@@ -20,7 +20,7 @@ export const checkBlockedByIp = async (
     const count = await prisma.loginAttempts.count({
         where: {
             attemptTime: { gt: sinceTime },
-            success: 0,
+            success: false,
             ip: ip,
         },
     });
