@@ -30,10 +30,7 @@ jobs:
             - name: Build project
               run: npm run build
 
-            - name: Prepare production files
-              run: cp package.prod.json dist/package.json
-
-            - name: Deploy to server via FTP
+            - name: Deploy dist to server via FTP
               if: github.ref == 'refs/heads/main' && github.event_name == 'push'
               uses: SamKirkland/FTP-Deploy-Action@v4.3.5
               with:
@@ -44,3 +41,20 @@ jobs:
                   local-dir: ./dist/
                   server-dir: ${{ secrets.FTP_SERVER_DIR || './dist/' }}
                   dangerous-clean-slate: true
+
+            - name: Prepare package.json for deployment
+              if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+              run: |
+                  mkdir -p deploy-package
+                  cp package.prod.json deploy-package/package.json
+
+            - name: Deploy package.json to server root
+              if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+              uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+              with:
+                  server: ${{ secrets.FTP_SERVER }}
+                  username: ${{ secrets.FTP_USERNAME }}
+                  password: ${{ secrets.FTP_PASSWORD }}
+                  port: ${{ secrets.FTP_PORT || 21 }}
+                  local-dir: ./deploy-package/
+                  server-dir: ${{ secrets.FTP_SERVER_DIR || './' }}
