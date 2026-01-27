@@ -49,7 +49,7 @@ router.post("", async (req, res) => {
 });
 
 router.post<string, Id>("/:id", async (req, res) => {
-    const roleId = req.params.id;
+    const roleId = Number(req.params.id);
     const role = await getRoleById(roleId);
     res.status(200).json(role);
 });

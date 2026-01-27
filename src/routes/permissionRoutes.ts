@@ -69,7 +69,7 @@ router.put("/update", async (req, res) => {
 
 // Delete permission
 router.delete<string, Id>("/:id", async (req, res) => {
-    const permissionId = req.params.id;
+    const permissionId = Number(req.params.id);
     try {
         await deletePermission(permissionId);
         res.status(200).json({ message: "Permission deleted successfully" });
