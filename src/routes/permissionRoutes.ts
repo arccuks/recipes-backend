@@ -1,5 +1,4 @@
 import express from "express";
-import { Id } from "../enums/Id";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
 import {
@@ -68,7 +67,7 @@ router.put("/update", async (req, res) => {
 });
 
 // Delete permission
-router.delete<string, Id>("/:id", async (req, res) => {
+router.delete("/:id", async (req, res) => {
     const permissionId = Number(req.params.id);
     try {
         await deletePermission(permissionId);

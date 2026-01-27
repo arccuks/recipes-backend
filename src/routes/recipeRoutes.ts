@@ -1,5 +1,4 @@
 import express from "express";
-import { Id } from "../enums/Id";
 import { authenticateJWT } from "../middleware/authMiddleware";
 import {
     createRecipeIngredient,
@@ -165,8 +164,8 @@ router.put("/:id", async (req, res) => {
 });
 
 // Delete a recipe
-router.delete<string, Id>("/:id", async (req, res) => {
-    const { id } = req.params;
+router.delete("/:id", async (req, res) => {
+    const id = Number(req.params.id);
 
     try {
         const recipe = await getRecipeById(id);

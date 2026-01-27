@@ -1,5 +1,4 @@
 import express from "express";
-import { Id } from "../enums/Id";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
 import {
@@ -48,7 +47,7 @@ router.post("", async (req, res) => {
     res.status(200).json(roles);
 });
 
-router.post<string, Id>("/:id", async (req, res) => {
+router.post("/:id", async (req, res) => {
     const roleId = Number(req.params.id);
     const role = await getRoleById(roleId);
     res.status(200).json(role);
