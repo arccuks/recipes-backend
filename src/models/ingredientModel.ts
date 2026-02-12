@@ -7,10 +7,44 @@ export interface Ingredient {
     recipes?: Pick<Recipes, "name" | "description" | "duration" | "portion">[];
 }
 
+type RecipePreview = NonNullable<Ingredient["recipes"]>[number];
+
+const flattenRecipes = (
+    recipeIngredients: { recipe: RecipePreview | null }[],
+): RecipePreview[] =>
+    recipeIngredients
+        .map((ri) => ri.recipe)
+        .filter((r): r is RecipePreview => r !== null);
+
 export const getIngredientById = async (
     id: number,
 ): Promise<Ingredient | null> => {
-    return prisma.ingredients.findUnique({ where: { id } });
+    const ingredient = await prisma.ingredients.findUnique({
+        where: { id },
+        include: {
+            recipeIngredients: {
+                include: {
+                    recipe: {
+                        select: {
+                            id: true,
+                            name: true,
+                            description: true,
+                            duration: true,
+                            portion: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (!ingredient) return null;
+
+    return {
+        id: ingredient.id,
+        name: ingredient.name,
+        recipes: flattenRecipes(ingredient.recipeIngredients),
+    };
 };
 
 export const getIngredients = async (): Promise<Ingredient[]> => {
@@ -20,6 +54,7 @@ export const getIngredients = async (): Promise<Ingredient[]> => {
                 include: {
                     recipe: {
                         select: {
+                            id: true,
                             name: true,
                             description: true,
                             duration: true,
@@ -34,9 +69,7 @@ export const getIngredients = async (): Promise<Ingredient[]> => {
     return ingredients.map((ingredient) => ({
         id: ingredient.id,
         name: ingredient.name,
-        recipes: ingredient.recipeIngredients
-            .map((ri) => ri.recipe)
-            .filter((r): r is NonNullable<typeof r> => r !== null),
+        recipes: flattenRecipes(ingredient.recipeIngredients),
     }));
 };
 
