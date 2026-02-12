@@ -2,5 +2,5 @@
     "watch": ["src"],
     "ext": ".ts,.js",
     "ignore": ["node_modules", "dist"],
-    "exec": "npx tsx src/index.ts"
+    "exec": "npx tsx --inspect=9229 src/index.ts"
 }

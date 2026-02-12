@@ -70,7 +70,10 @@ app.use(
     }),
 );
 
-app.use("/uploads", express.static(path.join(import.meta.dirname, "../uploads")));
+app.use(
+    "/uploads",
+    express.static(path.join(import.meta.dirname, "../uploads")),
+);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/oauth", oauthRoutes);
