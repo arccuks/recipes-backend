@@ -72,8 +72,6 @@ export const extractDeviceInfo = (headers: IncomingHttpHeaders) => {
     const osName = userAgent.os.name || "Unknown OS";
     const osVersion = userAgent.os.version || "";
     const browser = userAgent.browser.name || "";
-    const browserVersion = userAgent.browser.version || "";
 
-    // Include browser info for better device identification
-    return `${osName} ${osVersion} - ${browser} ${browserVersion}`.trim();
+    return `${osName} ${osVersion} - ${browser}`.trim();
 };

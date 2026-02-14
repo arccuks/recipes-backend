@@ -247,7 +247,7 @@ router.post("/refresh", async (req, res) => {
             userToken.refreshTokenHash = newHashed;
             userToken.lastUsed = new Date();
 
-            updateUserRefreshToken(userToken);
+            await updateUserRefreshToken(userToken);
 
             res.json({ token: newToken, refreshToken: newRefreshToken });
         }
