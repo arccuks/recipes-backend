@@ -116,11 +116,13 @@ model LoginAttempts {
 model UserRefreshTokens {
   id               Int       @id @default(autoincrement())
   userId           Int
-  refreshTokenHash String    @db.VarChar(255)
+  refreshTokenHash String    @db.VarChar(64)
   deviceInfo       String?   @db.VarChar(255)
   createdAt        DateTime? @default(now()) @db.DateTime(0)
   lastUsed         DateTime? @default(now()) @db.DateTime(0)
+  expiresAt        DateTime  @db.DateTime(0)
   user             Users     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_UserRefreshTokens_Users")
 
   @@index([userId], map: "FK_UserRefreshTokens_Users")
+  @@index([refreshTokenHash], map: "IX_UserRefreshTokens_Hash")
 }

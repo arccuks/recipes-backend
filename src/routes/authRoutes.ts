@@ -1,12 +1,12 @@
 import bcrypt from "bcryptjs";
 import express from "express";
-import jwt from "jsonwebtoken";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
 import { createLoginAttempt } from "../models/loginAttemptModel";
 import {
     getUserById,
     getUserByUsername,
+    getUserByUsernameWithPassword,
     incUserLoginAttempt,
     resetUserLoginAttempt,
     resetUserPassword,
@@ -14,18 +14,21 @@ import {
 import {
     createUserRefreshToken,
     deleteUserRefreshToken,
-    getUserRefreshTokenByUserId,
+    getUserRefreshTokenByHash,
     getUserRefreshTokenByUserIdAndDeviceInfo,
     updateUserRefreshToken,
     UserRefreshToken,
 } from "../models/userRefreshTokenModel";
 import {
     extractDeviceInfo,
-    hashToken,
+    hashRefreshToken,
     isBlocked,
     unblockUser,
 } from "../services/authHelperService";
-import { REFRESH_TOKEN_SECRET } from "../services/configService";
+import {
+    parseDurationToMs,
+    REFRESH_TOKEN_EXPIRES_IN,
+} from "../services/configService";
 import {
     generateAccessToken,
     generateRefreshToken,
@@ -40,7 +43,7 @@ export interface ResponseApp {
 router.post("/login", async (req, res) => {
     const { username, password } = req.body;
 
-    const user = await getUserByUsername(username);
+    const user = await getUserByUsernameWithPassword(username);
     if (!user)
         return res
             .status(401)
@@ -73,9 +76,10 @@ router.post("/login", async (req, res) => {
     resetUserLoginAttempt(user);
 
     const token = generateAccessToken(user);
-    const refreshToken = generateRefreshToken(user);
-    const hashedToken = await hashToken(refreshToken);
+    const refreshToken = generateRefreshToken();
+    const hashedToken = hashRefreshToken(refreshToken);
     const deviceInfo = extractDeviceInfo(req.headers);
+    const expiresAt = new Date(Date.now() + parseDurationToMs(REFRESH_TOKEN_EXPIRES_IN));
 
     const userRefreshTokenModel = {
         userId: user.id,
@@ -83,6 +87,7 @@ router.post("/login", async (req, res) => {
         lastUsed: new Date(),
         refreshTokenHash: hashedToken,
         deviceInfo,
+        expiresAt,
     } as UserRefreshToken;
 
     const existingUserRefreshToken =
@@ -91,6 +96,7 @@ router.post("/login", async (req, res) => {
     if (existingUserRefreshToken) {
         existingUserRefreshToken.refreshTokenHash = hashedToken;
         existingUserRefreshToken.lastUsed = new Date();
+        existingUserRefreshToken.expiresAt = expiresAt;
         await updateUserRefreshToken(existingUserRefreshToken);
     } else {
         await createUserRefreshToken(userRefreshTokenModel);
@@ -149,42 +155,15 @@ router.post("/logout", async (req, res) => {
         return res.status(400).json({ message: "No refresh token provided" });
     }
 
-    jwt.verify(
-        refreshToken,
-        REFRESH_TOKEN_SECRET,
-        async (err: any, decoded: any) => {
-            if (err) {
-                return res.status(401).json({ message: "Invalid refresh token" });
-            }
+    const hash = hashRefreshToken(refreshToken);
+    const userToken = await getUserRefreshTokenByHash(hash);
 
-            const userTokens = await getUserRefreshTokenByUserId(
-                decoded.userId
-            );
+    if (!userToken) {
+        return res.status(404).json({ message: "Refresh token not found" });
+    }
 
-            if (!userTokens) {
-                return res.status(404).json({ message: "No user tokens found" });
-            }
-
-            let userToken = null;
-            for (const token of userTokens) {
-                const isMatch = await bcrypt.compare(
-                    refreshToken,
-                    token.refreshTokenHash
-                );
-                if (isMatch) {
-                    userToken = token;
-                    break;
-                }
-            }
-
-            if (!userToken) {
-                return res.status(404).json({ message: "Refresh token not found" });
-            }
-
-            await deleteUserRefreshToken(userToken.id);
-            return res.status(200).json({ message: "Logout successful" });
-        }
-    );
+    await deleteUserRefreshToken(userToken.id);
+    return res.status(200).json({ message: "Logout successful" });
 });
 
 router.post("/refresh", async (req, res) => {
@@ -194,64 +173,42 @@ router.post("/refresh", async (req, res) => {
         return res.status(401).json({ message: "Lietotāja sessija beigusies" });
     }
 
-    jwt.verify(
-        refreshToken,
-        REFRESH_TOKEN_SECRET,
-        async (err: any, decoded: any) => {
-            if (err) {
-                return res
-                    .status(403)
-                    .json({ message: "Lietotāja sessija beigusies" });
-            }
+    const hash = hashRefreshToken(refreshToken);
+    const userToken = await getUserRefreshTokenByHash(hash);
 
-            const userTokens = await getUserRefreshTokenByUserId(
-                decoded.userId
-            );
+    if (!userToken) {
+        return res
+            .status(403)
+            .json({ message: "Lietotāja sessija beigusies" });
+    }
 
-            if (!userTokens) {
-                return res
-                    .status(403)
-                    .json({ message: "Lietotāja sessija beigusies" });
-            }
+    if (userToken.expiresAt < new Date()) {
+        await deleteUserRefreshToken(userToken.id);
+        return res
+            .status(403)
+            .json({ message: "Lietotāja sessija beigusies" });
+    }
 
-            let userToken = null;
-            for (const token of userTokens) {
-                const isMatch = await bcrypt.compare(
-                    refreshToken,
-                    token.refreshTokenHash
-                );
-                if (isMatch) {
-                    userToken = token;
-                    break;
-                }
-            }
+    const user = await getUserById(userToken.userId);
 
-            if (!userToken) {
-                return res
-                    .status(403)
-                    .json({ message: "Lietotāja sessija beigusies" });
-            }
+    if (!user) {
+        return res
+            .status(403)
+            .json({ message: "Lietotāja sessija beigusies" });
+    }
 
-            const user = await getUserById(decoded.userId);
+    const newToken = generateAccessToken(user);
+    const newRefreshToken = generateRefreshToken();
+    const newHash = hashRefreshToken(newRefreshToken);
+    const newExpiresAt = new Date(Date.now() + parseDurationToMs(REFRESH_TOKEN_EXPIRES_IN));
 
-            if (!user) {
-                return res
-                    .status(403)
-                    .json({ message: "Lietotāja sessija beigusies" });
-            }
+    userToken.refreshTokenHash = newHash;
+    userToken.lastUsed = new Date();
+    userToken.expiresAt = newExpiresAt;
 
-            const newToken = generateAccessToken(user);
-            const newRefreshToken = generateRefreshToken(user);
-            const newHashed = await hashToken(newRefreshToken);
+    await updateUserRefreshToken(userToken);
 
-            userToken.refreshTokenHash = newHashed;
-            userToken.lastUsed = new Date();
-
-            await updateUserRefreshToken(userToken);
-
-            res.json({ token: newToken, refreshToken: newRefreshToken });
-        }
-    );
+    res.json({ token: newToken, refreshToken: newRefreshToken });
 });
 
 export default router;

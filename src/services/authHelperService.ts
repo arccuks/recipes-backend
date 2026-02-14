@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { IncomingHttpHeaders } from "http";
 import { UAParser } from "ua-parser-js";
 import prisma from "../config/prisma";
@@ -39,6 +40,10 @@ export const checkBlockedUser = (user: User, maxAttempts: number): boolean => {
 
 export const hashToken = async (token: string) => {
     return await bcrypt.hash(token, 10);
+};
+
+export const hashRefreshToken = (token: string): string => {
+    return crypto.createHash("sha256").update(token).digest("hex");
 };
 
 export const verifyTokenHash = async (token: string, hash: string) => {

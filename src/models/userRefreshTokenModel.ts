@@ -7,6 +7,7 @@ export interface UserRefreshTokenCreate {
     userId: number;
     refreshTokenHash: string;
     deviceInfo: string | null;
+    expiresAt: Date;
 }
 
 export const getUserRefreshTokenById = async (
@@ -27,6 +28,7 @@ export const createUserRefreshToken = async (
             userId: userRefreshToken.userId,
             refreshTokenHash: userRefreshToken.refreshTokenHash,
             deviceInfo: userRefreshToken.deviceInfo,
+            expiresAt: userRefreshToken.expiresAt,
         },
     });
 };
@@ -41,6 +43,7 @@ export const updateUserRefreshToken = async (
             refreshTokenHash: userRefreshToken.refreshTokenHash,
             deviceInfo: userRefreshToken.deviceInfo,
             lastUsed: userRefreshToken.lastUsed,
+            expiresAt: userRefreshToken.expiresAt,
         },
     });
 };
@@ -62,6 +65,14 @@ export const getUserRefreshTokenByUserId = async (
     userId: number,
 ): Promise<UserRefreshToken[]> => {
     return prisma.userRefreshTokens.findMany({ where: { userId } });
+};
+
+export const getUserRefreshTokenByHash = async (
+    hash: string,
+): Promise<UserRefreshToken | null> => {
+    return prisma.userRefreshTokens.findFirst({
+        where: { refreshTokenHash: hash },
+    });
 };
 
 export const getUserRefreshTokenByUserIdAndDeviceInfo = async (

@@ -10,7 +10,7 @@ export interface User {
     name: string | null;
     surname: string | null;
     username: string | null;
-    password: string | null;
+    password?: string | null;
     email: string | null;
     roles?: Role[];
     permissions?: Permission[];
@@ -79,7 +79,28 @@ export const createOAuthUser = async (oauthUserData: {
     });
 };
 
+const omitPassword = (user: User): User => {
+    const userCopy = { ...user };
+    delete userCopy.password;
+    return userCopy;
+};
+
 export const getUserByUsername = async (
+    username: string,
+): Promise<User | null> => {
+    const user = await prisma.users.findUnique({ where: { username } });
+
+    if (!user) {
+        return null;
+    }
+
+    const roles = await getUserRolesByUserId(user.id);
+
+    return omitPassword({ ...user, roles });
+};
+
+// Returns password - only use for authentication (login, password verification)
+export const getUserByUsernameWithPassword = async (
     username: string,
 ): Promise<User | null> => {
     const user = await prisma.users.findUnique({ where: { username } });
@@ -102,6 +123,19 @@ export const getUserById = async (id: number): Promise<User | null> => {
 
     const roles = await getUserRolesByUserId(user.id);
 
+    return omitPassword({ ...user, roles });
+};
+
+// Returns password - only use for password verification
+export const getUserByIdWithPassword = async (id: number): Promise<User | null> => {
+    const user = await prisma.users.findUnique({ where: { id } });
+
+    if (!user) {
+        return null;
+    }
+
+    const roles = await getUserRolesByUserId(user.id);
+
     return { ...user, roles };
 };
 
@@ -114,7 +148,7 @@ export const getUserByEmail = async (email: string): Promise<User | null> => {
 
     const roles = await getUserRolesByUserId(user.id);
 
-    return { ...user, roles };
+    return omitPassword({ ...user, roles });
 };
 
 export const getUserByOAuthId = async (
@@ -131,7 +165,7 @@ export const getUserByOAuthId = async (
 
     const roles = await getUserRolesByUserId(user.id);
 
-    return { ...user, roles };
+    return omitPassword({ ...user, roles });
 };
 
 export const getUsers = async (): Promise<User[]> => {
@@ -140,7 +174,7 @@ export const getUsers = async (): Promise<User[]> => {
     const usersWithRoles = await Promise.all(
         users.map(async (user) => {
             const roles = await getUserRolesByUserId(user.id);
-            return { ...user, roles };
+            return omitPassword({ ...user, roles });
         }),
     );
 

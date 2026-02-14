@@ -5,11 +5,25 @@ dotenv.config();
 export const ACCESS_TOKEN_SECRET =
     process.env.ACCESS_TOKEN_SECRET || "your_access_secret";
 
-export const REFRESH_TOKEN_SECRET =
-    process.env.REFRESH_TOKEN_SECRET || "your_access_secret";
-
-export const ACCESS_TOKEN_SECRET_EXPIRES_IN: any =
+export const ACCESS_TOKEN_SECRET_EXPIRES_IN: string =
     process.env.ACCESS_TOKEN_SECRET_EXPIRES_IN || "15m";
 
-export const REFRESH_TOKEN_SECRET_EXPIRES_IN: any =
+export const REFRESH_TOKEN_EXPIRES_IN: string =
     process.env.REFRESH_TOKEN_SECRET_EXPIRES_IN || "31d";
+
+export const parseDurationToMs = (duration: string): number => {
+    const unit = duration.slice(-1);
+    const value = parseInt(duration.slice(0, -1), 10);
+    switch (unit) {
+        case "d":
+            return value * 24 * 60 * 60 * 1000;
+        case "h":
+            return value * 60 * 60 * 1000;
+        case "m":
+            return value * 60 * 1000;
+        case "s":
+            return value * 1000;
+        default:
+            return parseInt(duration, 10);
+    }
+};

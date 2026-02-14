@@ -1,6 +1,6 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import { getUserById, updateUser, updateUserPassword, User } from '../models/userModel';
+import { getUserById, getUserByIdWithPassword, updateUser, updateUserPassword, User } from '../models/userModel';
 import { authenticateJWT, AuthRequest } from '../middleware/authMiddleware';
 
 // Types - Interface Segregation Principle
@@ -145,7 +145,7 @@ class UserProfileService {
      * Changes user password
      */
     static async changeUserPassword(userId: number, passwordData: ChangePasswordRequest): Promise<void> {
-        const user = await getUserById(userId);
+        const user = await getUserByIdWithPassword(userId);
         if (!user) {
             throw new Error(ERROR_MESSAGES.USER_NOT_FOUND);
         }

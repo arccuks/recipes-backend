@@ -5,7 +5,8 @@ import { getUserByUsername, getUserByEmail, createOAuthUser, User } from '../mod
 import { getRoleByCode } from '../models/roleModel';
 import { createUserRole } from '../models/userRoleModel';
 import { generateAccessToken, generateRefreshToken } from '../services/jwtService';
-import { hashToken, extractDeviceInfo } from '../services/authHelperService';
+import { hashRefreshToken, extractDeviceInfo } from '../services/authHelperService';
+import { parseDurationToMs, REFRESH_TOKEN_EXPIRES_IN } from '../services/configService';
 import { 
   createUserRefreshToken, 
   getUserRefreshTokenByUserIdAndDeviceInfo, 
@@ -159,15 +160,16 @@ class OAuthService {
   }
 
   /**
-   * Generates and stores JWT tokens
+   * Generates and stores opaque refresh tokens
    */
   static async generateUserTokens(
-    user: User, 
+    user: User,
     deviceInfo: string
   ): Promise<{ token: string; refreshToken: string }> {
     const token = generateAccessToken(user);
-    const refreshToken = generateRefreshToken(user);
-    const hashedToken = await hashToken(refreshToken);
+    const refreshToken = generateRefreshToken();
+    const hashedToken = hashRefreshToken(refreshToken);
+    const expiresAt = new Date(Date.now() + parseDurationToMs(REFRESH_TOKEN_EXPIRES_IN));
 
     const tokenModel: UserRefreshToken = {
       userId: user.id,
@@ -175,6 +177,7 @@ class OAuthService {
       lastUsed: new Date(),
       refreshTokenHash: hashedToken,
       deviceInfo,
+      expiresAt,
     } as UserRefreshToken;
 
     const existingToken = await getUserRefreshTokenByUserIdAndDeviceInfo(tokenModel);
@@ -182,6 +185,7 @@ class OAuthService {
     if (existingToken) {
       existingToken.refreshTokenHash = hashedToken;
       existingToken.lastUsed = new Date();
+      existingToken.expiresAt = expiresAt;
       await updateUserRefreshToken(existingToken);
     } else {
       await createUserRefreshToken(tokenModel);
