@@ -2,18 +2,14 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-export const ACCESS_TOKEN_SECRET =
-    process.env.ACCESS_TOKEN_SECRET || "your_access_secret";
-
-export const ACCESS_TOKEN_SECRET_EXPIRES_IN: string =
-    process.env.ACCESS_TOKEN_SECRET_EXPIRES_IN || "15m";
-
-export const REFRESH_TOKEN_EXPIRES_IN: string =
-    process.env.REFRESH_TOKEN_SECRET_EXPIRES_IN || "31d";
-
-export const parseDurationToMs = (duration: string): number => {
+const parseDuration = (duration: string): { value: number; unit: string } => {
     const unit = duration.slice(-1);
     const value = parseInt(duration.slice(0, -1), 10);
+    return { value, unit };
+};
+
+export const parseDurationToMs = (duration: string): number => {
+    const { value, unit } = parseDuration(duration);
     switch (unit) {
         case "d":
             return value * 24 * 60 * 60 * 1000;
@@ -27,3 +23,16 @@ export const parseDurationToMs = (duration: string): number => {
             return parseInt(duration, 10);
     }
 };
+
+export const parseDurationToSeconds = (duration: string): number => {
+    return Math.floor(parseDurationToMs(duration) / 1000);
+};
+
+export const ACCESS_TOKEN_SECRET =
+    process.env.ACCESS_TOKEN_SECRET || "your_access_secret";
+
+export const ACCESS_TOKEN_SECRET_EXPIRES_IN: number =
+    parseDurationToSeconds(process.env.ACCESS_TOKEN_SECRET_EXPIRES_IN || "15m");
+
+export const REFRESH_TOKEN_EXPIRES_IN: string =
+    process.env.REFRESH_TOKEN_SECRET_EXPIRES_IN || "31d";
