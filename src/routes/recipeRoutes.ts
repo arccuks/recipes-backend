@@ -116,7 +116,7 @@ router.put("/:id", async (req, res) => {
             );
 
             if (exists) {
-                updateRecipeIngredient(recipeIngredient);
+                updateRecipeIngredient({ ...recipeIngredient, id: exists.id });
             } else {
                 createRecipeIngredient(recipeIngredient);
             }
