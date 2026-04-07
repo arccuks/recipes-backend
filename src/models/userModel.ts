@@ -17,6 +17,7 @@ export interface User {
     loginAttempts: number | null;
     oauthProvider?: string | null;
     oauthUserId?: string | null;
+    isOAuth?: boolean;
 }
 
 // Base user creation function - DRY principle
@@ -82,6 +83,7 @@ export const createOAuthUser = async (oauthUserData: {
 const omitPassword = (user: User): User => {
     const userCopy = { ...user };
     delete userCopy.password;
+    userCopy.isOAuth = !!userCopy.oauthProvider;
     return userCopy;
 };
 
@@ -111,7 +113,7 @@ export const getUserByUsernameWithPassword = async (
 
     const roles = await getUserRolesByUserId(user.id);
 
-    return { ...user, roles };
+    return { ...user, roles, isOAuth: !!user.oauthProvider };
 };
 
 export const getUserById = async (id: number): Promise<User | null> => {
@@ -136,7 +138,7 @@ export const getUserByIdWithPassword = async (id: number): Promise<User | null> 
 
     const roles = await getUserRolesByUserId(user.id);
 
-    return { ...user, roles };
+    return { ...user, roles, isOAuth: !!user.oauthProvider };
 };
 
 export const getUserByEmail = async (email: string): Promise<User | null> => {
