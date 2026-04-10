@@ -73,6 +73,7 @@ model Ingredients {
   id                Int                 @id @default(autoincrement())
   name              String              @db.VarChar(255)
   recipeIngredients RecipeIngredients[]
+  shopProductPrices ShopProductPrices[]
 }
 
 model RecipeIngredients {
@@ -111,6 +112,27 @@ model LoginAttempts {
   username    String?  @db.VarChar(255)
   attemptTime BigInt?
   success     Boolean?
+}
+
+model ShopProductPrices {
+  id                   Int         @id @default(autoincrement())
+  ingredientId         Int
+  shop                 String      @db.VarChar(20)
+  externalId           String      @db.VarChar(255)
+  title                String      @db.VarChar(500)
+  brand                String?     @db.VarChar(255)
+  price                Decimal     @db.Decimal(10, 2)
+  oldPrice             Decimal?    @db.Decimal(10, 2)
+  currency             String      @default("EUR") @db.VarChar(3)
+  comparativeUnit      String?     @db.VarChar(20)
+  comparativeUnitPrice Decimal?    @db.Decimal(10, 4)
+  imageUrl             String?     @db.VarChar(500)
+  productUrl           String?     @db.VarChar(500)
+  fetchedAt            DateTime    @default(now()) @db.DateTime(0)
+  ingredient           Ingredients @relation(fields: [ingredientId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_ShopProductPrices_Ingredients")
+
+  @@index([ingredientId], map: "FK_ShopProductPrices_Ingredients")
+  @@index([ingredientId, fetchedAt], map: "IX_ShopProductPrices_Ingredient_FetchedAt")
 }
 
 model UserRefreshTokens {
