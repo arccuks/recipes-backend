@@ -7,11 +7,12 @@ import {
 } from "../models/shopProductPriceModel";
 import { barboraAdapter } from "./shops/barboraAdapter";
 import { etopAdapter } from "./shops/etopAdapter";
+import { rimiAdapter } from "./shops/rimiAdapter";
 import type { NormalizedProduct, ShopAdapter } from "./shops/shopAdapter";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-const adapters: ShopAdapter[] = [barboraAdapter, etopAdapter];
+const adapters: ShopAdapter[] = [barboraAdapter, etopAdapter, rimiAdapter];
 
 export interface ShopComparison {
     cheapest: StoredShopProduct | null;
