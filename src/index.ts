@@ -34,13 +34,11 @@ console.log("Allowed CORS origins:", allowedOrigins);
 app.use(
     cors({
         origin: (origin, callback) => {
-            // Allow requests with no origin (mobile apps, Postman, etc.)
-            console.log(`CORS request from origin: ${origin}`);
             if (!origin || allowedOrigins.includes(origin)) {
                 callback(null, true);
             } else {
                 console.error(`CORS blocked origin: ${origin}`);
-                callback(new Error(`Not allowed by CORS: ${origin}`));
+                callback(null, false);
             }
         },
         methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
@@ -90,6 +88,11 @@ app.use("/api/user-role", userRolesRoutes);
 app.use("/api/role-permission", rolePermissionRoutes);
 app.use("/api/login-attempts", loginAttemptRoutes);
 app.use("/api/user-devices", userDeviceRoutes);
+
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error(err);
+    res.status(500).json({ message: "Internal server error" });
+});
 
 const PORT = process.env.PORT;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
