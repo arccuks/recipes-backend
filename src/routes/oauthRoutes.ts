@@ -59,6 +59,24 @@ interface ProcessedUser {
     isNewUser: boolean;
 }
 
+// One-time code store for secure token exchange
+const CODE_TTL_MS = 30_000;
+
+interface PendingTokens {
+    token: string;
+    refreshToken: string;
+    expiresAt: number;
+}
+
+const pendingTokens = new Map<string, PendingTokens>();
+
+setInterval(() => {
+    const now = Date.now();
+    for (const [code, data] of pendingTokens.entries()) {
+        if (data.expiresAt < now) pendingTokens.delete(code);
+    }
+}, 60_000);
+
 // Constants - DRY Principle
 const DEFAULT_ROLE_CODES = ["USER", "GUEST"] as const;
 const OAUTH_PROVIDER = "nextbyte" as const;
@@ -270,17 +288,14 @@ class OAuthErrorHandler {
         );
     }
 
-    static redirectWithTokens(
+    static redirectWithCode(
         res: express.Response,
         token: string,
         refreshToken: string,
     ): void {
-        const callbackUrl = new URL(`${authConfig.frontendUrl}/oauth/callback`);
-        callbackUrl.searchParams.set("token", token);
-        callbackUrl.searchParams.set("refreshToken", refreshToken);
-        callbackUrl.searchParams.set("oauth_success", "true");
-
-        res.redirect(callbackUrl.toString());
+        const code = crypto.randomBytes(32).toString("hex");
+        pendingTokens.set(code, { token, refreshToken, expiresAt: Date.now() + CODE_TTL_MS });
+        res.redirect(`${authConfig.frontendUrl}/oauth/callback?code=${code}`);
     }
 }
 
@@ -387,7 +402,7 @@ router.get("/callback", async (req, res) => {
         delete req.session.redirectAfterLogin;
 
         // Redirect with tokens
-        OAuthErrorHandler.redirectWithTokens(res, token, refreshToken);
+        OAuthErrorHandler.redirectWithCode(res, token, refreshToken);
     } catch (error) {
         const errorMessage = axios.isAxiosError(error)
             ? OAuthErrorHandler.handleAxiosError(error)
@@ -395,6 +410,24 @@ router.get("/callback", async (req, res) => {
 
         OAuthErrorHandler.redirectToCallback(res, errorMessage);
     }
+});
+
+router.post("/exchange-code", (req, res) => {
+    const { code } = req.body;
+
+    if (!code || typeof code !== "string") {
+        return res.status(400).json({ message: "Missing code" });
+    }
+
+    const pending = pendingTokens.get(code);
+
+    if (!pending || pending.expiresAt < Date.now()) {
+        pendingTokens.delete(code);
+        return res.status(400).json({ message: "Invalid or expired code" });
+    }
+
+    pendingTokens.delete(code);
+    return res.json({ token: pending.token, refreshToken: pending.refreshToken });
 });
 
 export default router;
