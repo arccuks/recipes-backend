@@ -12,12 +12,9 @@ import {
     resetUserPassword,
 } from "../models/userModel";
 import {
-    createUserRefreshToken,
     deleteUserRefreshToken,
     getUserRefreshTokenByHash,
-    getUserRefreshTokenByUserIdAndDeviceInfo,
     updateUserRefreshToken,
-    UserRefreshToken,
 } from "../models/userRefreshTokenModel";
 import {
     extractDeviceInfo,
@@ -32,7 +29,8 @@ import {
 import {
     generateAccessToken,
     generateRefreshToken,
-} from "../services/jwtService";
+    generateUserTokens,
+} from "../services/tokenService";
 
 const router = express.Router();
 
@@ -75,32 +73,7 @@ router.post("/login", async (req, res) => {
 
     resetUserLoginAttempt(user);
 
-    const token = generateAccessToken(user);
-    const refreshToken = generateRefreshToken();
-    const hashedToken = hashRefreshToken(refreshToken);
-    const deviceInfo = extractDeviceInfo(req.headers);
-    const expiresAt = new Date(Date.now() + parseDurationToMs(REFRESH_TOKEN_EXPIRES_IN));
-
-    const userRefreshTokenModel = {
-        userId: user.id,
-        createdAt: new Date(),
-        lastUsed: new Date(),
-        refreshTokenHash: hashedToken,
-        deviceInfo,
-        expiresAt,
-    } as UserRefreshToken;
-
-    const existingUserRefreshToken =
-        await getUserRefreshTokenByUserIdAndDeviceInfo(userRefreshTokenModel);
-
-    if (existingUserRefreshToken) {
-        existingUserRefreshToken.refreshTokenHash = hashedToken;
-        existingUserRefreshToken.lastUsed = new Date();
-        existingUserRefreshToken.expiresAt = expiresAt;
-        await updateUserRefreshToken(existingUserRefreshToken);
-    } else {
-        await createUserRefreshToken(userRefreshTokenModel);
-    }
+    const { token, refreshToken } = await generateUserTokens(user, extractDeviceInfo(req.headers));
 
     res.json({ token, refreshToken });
 });

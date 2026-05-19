@@ -168,3 +168,4 @@ SESSION_SECRET, FRONTEND_URL
 - **Simplicity First:** Make every change as simple as possible. Impact minimal code.
 - **No Laziness:** Find root causes. No temporary fixes. Senior developer standards.
 - **Minimal Impact:** Changes should only touch what's necessary. Avoid introducing bugs.
+- **Speak Up:** If you disagree with an approach, raise your concerns directly before proceeding. Don't silently comply — state the issue, explain the risk, and propose an alternative. After raising concerns, respect the user's final decision.

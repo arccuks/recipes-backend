@@ -36,3 +36,11 @@ export const ACCESS_TOKEN_SECRET_EXPIRES_IN: number =
 
 export const REFRESH_TOKEN_EXPIRES_IN: string =
     process.env.REFRESH_TOKEN_SECRET_EXPIRES_IN || "31d";
+
+export const oauthConfig = {
+    authServerUrl: process.env.NEXTBYTE_AUTH_URL!,
+    clientId: process.env.NEXTBYTE_CLIENT_ID!,
+    clientSecret: process.env.NEXTBYTE_CLIENT_SECRET!,
+    redirectUri: process.env.NEXTBYTE_REDIRECT_URI!,
+    frontendUrl: process.env.FRONTEND_URL!,
+};

@@ -42,6 +42,7 @@ export const hashToken = async (token: string) => {
     return await bcrypt.hash(token, 10);
 };
 
+
 export const hashRefreshToken = (token: string): string => {
     return crypto.createHash("sha256").update(token).digest("hex");
 };

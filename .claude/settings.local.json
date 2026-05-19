@@ -51,7 +51,14 @@
       "Bash(curl -s -o /dev/null -w '%{http_code}' -X POST https://api.receptes.nextbytes.dev/api/login-attempts -H 'Content-Type: application/json' -d '{}')",
       "Bash(curl -s -I https://api.receptes.nextbytes.dev/)",
       "Bash(ls \"D:\\\\Work\\\\Git\\\\Arccuks\\\\recipes-front\")",
-      "Read(//d/Work/Git/Arccuks/recipes-front/**)"
+      "Read(//d/Work/Git/Arccuks/recipes-front/**)",
+      "WebFetch(domain:www.war.gov)",
+      "WebFetch(domain:war.gov)",
+      "WebSearch",
+      "WebFetch(domain:www.nbcnews.com)",
+      "WebFetch(domain:www.cbsnews.com)",
+      "WebFetch(domain:www.newsweek.com)",
+      "WebFetch(domain:www.militarytimes.com)"
     ]
   }
 }
