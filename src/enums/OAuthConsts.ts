@@ -10,6 +10,18 @@ export enum OAuthDefaultRole {
 export const OAUTH_CODE_TTL_MS = 30_000;
 export const OAUTH_REQUEST_TIMEOUT_MS = 10_000;
 
+export const OAUTH_SCOPE = "openid profile email";
+
+export const OAUTH_DISCOVERY_PATH = "/.well-known/openid-configuration";
+
+export const OAUTH_DISCOVERY_CACHE_TTL_MS = 60 * 60 * 1000;
+
+export const OAUTH_FALLBACK_ENDPOINT_PATHS = {
+    authorization: "/auth/authorize",
+    token: "/token",
+    userinfo: "/oidc/userinfo",
+} as const;
+
 export const OAUTH_DEFAULT_ROLE_CODES = [OAuthDefaultRole.USER, OAuthDefaultRole.GUEST] as const;
 
 export enum OAuthError {

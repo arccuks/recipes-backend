@@ -4,13 +4,18 @@ import express from "express";
 import {
     createOAuthUser,
     getUserByEmail,
+    getUserByOAuthId,
     getUserByUsername,
     User,
 } from "../models/userModel";
 import { oauthConfig } from "./configService";
 import {
     OAUTH_CODE_TTL_MS,
+    OAUTH_DISCOVERY_CACHE_TTL_MS,
+    OAUTH_DISCOVERY_PATH,
+    OAUTH_FALLBACK_ENDPOINT_PATHS,
     OAUTH_REQUEST_TIMEOUT_MS,
+    OAUTH_SCOPE,
     OAuthError,
     OAuthProvider,
 } from "../enums/OAuthConsts";
@@ -31,6 +36,12 @@ interface OAuthTokenResponse {
     user: OAuthUserInfo;
 }
 
+interface OAuthEndpoints {
+    authorization: string;
+    token: string;
+    userinfo: string;
+}
+
 interface PendingTokens {
     token: string;
     refreshToken: string;
@@ -46,24 +57,110 @@ setInterval(() => {
     }
 }, 60_000);
 
-export const buildAuthUrl = (state: string, codeChallenge: string): string => {
-    const authUrl = new URL(`${oauthConfig.authServerUrl}/oauth/authorize`);
+let cachedEndpoints: { endpoints: OAuthEndpoints; expiresAt: number } | null = null;
+
+const onAuthServer = (path: string): string => `${oauthConfig.authServerUrl}${path}`;
+
+const pathOf = (publishedEndpoint: unknown, fallbackPath: string): string => {
+    if (typeof publishedEndpoint !== "string") {
+        return fallbackPath;
+    }
+
+    try {
+        const published = new URL(publishedEndpoint, oauthConfig.authServerUrl);
+        return `${published.pathname}${published.search}`;
+    } catch {
+        return fallbackPath;
+    }
+};
+
+const fallbackEndpoints = (): OAuthEndpoints => ({
+    authorization: onAuthServer(OAUTH_FALLBACK_ENDPOINT_PATHS.authorization),
+    token: onAuthServer(OAUTH_FALLBACK_ENDPOINT_PATHS.token),
+    userinfo: onAuthServer(OAUTH_FALLBACK_ENDPOINT_PATHS.userinfo),
+});
+
+const discoverEndpoints = async (): Promise<OAuthEndpoints> => {
+    const { data } = await axios.get(onAuthServer(OAUTH_DISCOVERY_PATH), {
+        timeout: OAUTH_REQUEST_TIMEOUT_MS,
+    });
+
+    return {
+        authorization: onAuthServer(
+            pathOf(data?.authorization_endpoint, OAUTH_FALLBACK_ENDPOINT_PATHS.authorization),
+        ),
+        token: onAuthServer(pathOf(data?.token_endpoint, OAUTH_FALLBACK_ENDPOINT_PATHS.token)),
+        userinfo: onAuthServer(
+            pathOf(data?.userinfo_endpoint, OAUTH_FALLBACK_ENDPOINT_PATHS.userinfo),
+        ),
+    };
+};
+
+export const getOAuthEndpoints = async (): Promise<OAuthEndpoints> => {
+    if (cachedEndpoints && cachedEndpoints.expiresAt > Date.now()) {
+        return cachedEndpoints.endpoints;
+    }
+
+    try {
+        const endpoints = await discoverEndpoints();
+
+        cachedEndpoints = {
+            endpoints,
+            expiresAt: Date.now() + OAUTH_DISCOVERY_CACHE_TTL_MS,
+        };
+
+        return endpoints;
+    } catch {
+        return fallbackEndpoints();
+    }
+};
+
+export const buildAuthUrl = async (
+    state: string,
+    codeChallenge: string,
+): Promise<string> => {
+    const { authorization } = await getOAuthEndpoints();
+
+    const authUrl = new URL(authorization);
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("client_id", oauthConfig.clientId);
     authUrl.searchParams.set("redirect_uri", oauthConfig.redirectUri);
-    authUrl.searchParams.set("scope", "openid profile email");
+    authUrl.searchParams.set("scope", OAUTH_SCOPE);
     authUrl.searchParams.set("state", state);
     authUrl.searchParams.set("code_challenge", codeChallenge);
     authUrl.searchParams.set("code_challenge_method", "S256");
     return authUrl.toString();
 };
 
+const nameUnlessItRepeatsUsername = (
+    name: string | undefined,
+    username: string,
+): string | undefined => (name && name !== username ? name : undefined);
+
+const mapUserInfo = (claims: Record<string, unknown>): OAuthUserInfo => {
+    const subject = (claims.sub ?? claims.id ?? "") as string;
+    const email = (claims.email ?? "") as string;
+    const username = (claims.preferred_username ??
+        claims.username ??
+        email) as string;
+
+    return {
+        sub: subject,
+        id: subject,
+        username,
+        email,
+        name: nameUnlessItRepeatsUsername(claims.name as string | undefined, username),
+    };
+};
+
 export const exchangeCodeForTokens = async (
     code: string,
     codeVerifier: string,
 ): Promise<OAuthTokenResponse> => {
+    const endpoints = await getOAuthEndpoints();
+
     const tokenResponse = await axios.post(
-        `${oauthConfig.authServerUrl}/oauth/token`,
+        endpoints.token,
         new URLSearchParams({
             grant_type: "authorization_code",
             code,
@@ -78,31 +175,31 @@ export const exchangeCodeForTokens = async (
     const tokenData = tokenResponse.data;
 
     const userInfoResponse = await axios.get(
-        `${oauthConfig.authServerUrl}/oauth/userinfo`,
+        endpoints.userinfo,
         { headers: { Authorization: `Bearer ${tokenData.access_token}` }, timeout: OAUTH_REQUEST_TIMEOUT_MS },
     );
 
     return {
         ...tokenData,
-        user: {
-            sub: userInfoResponse.data.sub,
-            id: userInfoResponse.data.sub,
-            username: userInfoResponse.data.email,
-            email: userInfoResponse.data.email,
-            name: userInfoResponse.data.name,
-        },
+        user: mapUserInfo(userInfoResponse.data),
     };
 };
 
 export const processOAuthUser = async (
     oauthUser: OAuthUserInfo,
 ): Promise<{ localUser: User; isNewUser: boolean }> => {
-    let localUser = oauthUser.username
-        ? await getUserByUsername(oauthUser.username)
+    const oauthUserId = oauthUser.id || oauthUser.sub || "";
+
+    let localUser = oauthUserId
+        ? await getUserByOAuthId(OAuthProvider.NEXTBYTE, oauthUserId)
         : null;
 
     if (!localUser && oauthUser.email) {
         localUser = await getUserByEmail(oauthUser.email);
+    }
+
+    if (!localUser && oauthUser.username) {
+        localUser = await getUserByUsername(oauthUser.username);
     }
 
     if (localUser) {
@@ -115,7 +212,7 @@ export const processOAuthUser = async (
         name: oauthUser.name || "",
         surname: oauthUser.surname || "",
         oauthProvider: OAuthProvider.NEXTBYTE,
-        oauthUserId: oauthUser.id || oauthUser.sub || "",
+        oauthUserId,
     });
 
     if (!newUser) {

@@ -27,7 +27,7 @@ declare module "express-session" {
 
 const router = express.Router();
 
-router.get("/login", (req, res) => {
+router.get("/login", async (req, res) => {
     try {
         const state = uuidv4();
         const codeVerifier = generateCodeVerifier();
@@ -41,7 +41,7 @@ router.get("/login", (req, res) => {
             req.session.redirectAfterLogin = redirectAfterLogin;
         }
 
-        res.redirect(buildAuthUrl(state, codeChallenge));
+        res.redirect(await buildAuthUrl(state, codeChallenge));
     } catch {
         redirectToCallback(res, OAuthError.LOGIN_FAILED);
     }
