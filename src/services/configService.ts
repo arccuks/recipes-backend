@@ -39,10 +39,21 @@ export const REFRESH_TOKEN_EXPIRES_IN: string =
 
 const stripTrailingSlashes = (url: string): string => url.replace(/\/+$/, "");
 
+const REQUIRED_OAUTH_ENV = [
+    "NEXTBYTE_AUTH_URL",
+    "NEXTBYTE_CLIENT_ID",
+    "NEXTBYTE_CLIENT_SECRET",
+    "NEXTBYTE_REDIRECT_URI",
+    "FRONTEND_URL",
+] as const;
+
+export const missingOAuthEnv = (): string[] =>
+    REQUIRED_OAUTH_ENV.filter((name) => !process.env[name]?.trim());
+
 export const oauthConfig = {
     authServerUrl: stripTrailingSlashes(process.env.NEXTBYTE_AUTH_URL ?? ""),
     clientId: process.env.NEXTBYTE_CLIENT_ID!,
     clientSecret: process.env.NEXTBYTE_CLIENT_SECRET!,
     redirectUri: process.env.NEXTBYTE_REDIRECT_URI!,
-    frontendUrl: process.env.FRONTEND_URL!,
+    frontendUrl: stripTrailingSlashes(process.env.FRONTEND_URL ?? ""),
 };

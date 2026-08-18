@@ -3,6 +3,7 @@ import express from "express";
 import { v4 as uuidv4 } from "uuid";
 import { OAuthError } from "../enums/OAuthConsts";
 import { extractDeviceInfo } from "../services/authHelperService";
+import { missingOAuthEnv } from "../services/configService";
 import { generateCodeChallenge, generateCodeVerifier } from "../services/pkceService";
 import { generateUserTokens } from "../services/tokenService";
 import { assignDefaultRole } from "../services/roleService";
@@ -27,7 +28,19 @@ declare module "express-session" {
 
 const router = express.Router();
 
-router.get("/login", async (req, res) => {
+const requireOAuthConfig: express.RequestHandler = (_req, res, next) => {
+    const missing = missingOAuthEnv();
+
+    if (missing.length > 0) {
+        console.error(`OAuth is not configured, missing env: ${missing.join(", ")}`);
+        res.status(500).json({ message: OAuthError.NOT_CONFIGURED });
+        return;
+    }
+
+    next();
+};
+
+router.get("/login", requireOAuthConfig, async (req, res) => {
     try {
         const state = uuidv4();
         const codeVerifier = generateCodeVerifier();
@@ -47,7 +60,7 @@ router.get("/login", async (req, res) => {
     }
 });
 
-router.get("/callback", async (req, res) => {
+router.get("/callback", requireOAuthConfig, async (req, res) => {
     try {
         const { code, state, error, error_description } = req.query;
 

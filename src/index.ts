@@ -18,6 +18,7 @@ import userDeviceRoutes from "./routes/userDeviceRoutes";
 import userProfileRoutes from "./routes/userProfileRoutes";
 import userRolesRoutes from "./routes/userRolesRoutes";
 import userRoutes from "./routes/userRoutes";
+import { missingOAuthEnv } from "./services/configService";
 
 dotenv.config();
 
@@ -30,6 +31,12 @@ const allowedOrigins =
     process.env.ORIGINS?.split(",").map((o) => o.trim()) || [];
 
 console.log("Allowed CORS origins:", allowedOrigins);
+
+const missingOAuth = missingOAuthEnv();
+
+if (missingOAuth.length > 0) {
+    console.error("OAuth is not configured, missing env:", missingOAuth.join(", "));
+}
 
 app.use(
     cors({

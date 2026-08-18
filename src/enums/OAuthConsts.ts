@@ -25,6 +25,7 @@ export const OAUTH_FALLBACK_ENDPOINT_PATHS = {
 export const OAUTH_DEFAULT_ROLE_CODES = [OAuthDefaultRole.USER, OAuthDefaultRole.GUEST] as const;
 
 export enum OAuthError {
+    NOT_CONFIGURED = "oauth_not_configured",
     MISSING_CODE = "no_authorization_code",
     INVALID_STATE = "invalid_state",
     CODE_REUSE = "authorization_code_already_used",

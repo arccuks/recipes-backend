@@ -235,10 +235,18 @@ export const handleAxiosError = (error: AxiosError): string => {
     return error.message || OAuthError.AUTHENTICATION_FAILED;
 };
 
+const frontendCallbackUrl = (params: Record<string, string>): string => {
+    const callbackUrl = new URL(`${oauthConfig.frontendUrl}/oauth/callback`);
+
+    for (const [param, value] of Object.entries(params)) {
+        callbackUrl.searchParams.set(param, value);
+    }
+
+    return callbackUrl.toString();
+};
+
 export const redirectToCallback = (res: express.Response, error: string): void => {
-    res.redirect(
-        `${oauthConfig.frontendUrl}/oauth/callback?error=${encodeURIComponent(error)}`,
-    );
+    res.redirect(frontendCallbackUrl({ error }));
 };
 
 export const storeAndRedirectWithCode = (
@@ -248,7 +256,7 @@ export const storeAndRedirectWithCode = (
 ): void => {
     const code = crypto.randomBytes(32).toString("hex");
     pendingTokens.set(code, { token, refreshToken, expiresAt: Date.now() + OAUTH_CODE_TTL_MS });
-    res.redirect(`${oauthConfig.frontendUrl}/oauth/callback?code=${code}`);
+    res.redirect(frontendCallbackUrl({ code }));
 };
 
 export const exchangePendingCode = (
