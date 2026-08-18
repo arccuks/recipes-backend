@@ -64,9 +64,19 @@ model Recipes {
   description       String              @db.Text
   duration          Int                 @default(0)
   portion           Int                 @default(0)
-  image             String?             @db.VarChar(255)
+  recipeImages      RecipeImages[]
   recipeIngredients RecipeIngredients[]
   recipeTags        RecipeTags[]
+}
+
+model RecipeImages {
+  id        Int     @id @default(autoincrement())
+  recipeId  Int
+  path      String  @db.VarChar(255)
+  sortOrder Int     @default(0)
+  recipe    Recipes @relation(fields: [recipeId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeImages_Recipes")
+
+  @@index([recipeId], map: "FK_RecipeImages_Recipes")
 }
 
 model Ingredients {

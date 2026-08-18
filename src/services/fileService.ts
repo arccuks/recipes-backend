@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { promisify } from "util";
+import { v4 as uuidv4 } from "uuid";
 import { compressImageBuffer } from "./imageService";
 
 const writeFileAsync = promisify(fs.writeFile);
@@ -29,9 +30,9 @@ export const saveFileToFileSystem = async (base64string: string) => {
             ? await compressImageBuffer({ buffer: rawBuffer, mimeType })
             : rawBuffer;
 
-    const fileName = `image_${Date.now()}.${extension}`;
+    const fileName = `image_${Date.now()}_${uuidv4()}.${extension}`;
     const uploadDir = "uploads";
-    const imagePath = path.join(uploadDir, fileName);
+    const imagePath = path.posix.join(uploadDir, fileName);
 
     await writeFileAsync(imagePath, processedBuffer);
 

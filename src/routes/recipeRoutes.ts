@@ -1,5 +1,6 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/authMiddleware";
+import { getRecipeImagesByRecipeId } from "../models/recipeImageModel";
 import {
     createRecipeIngredient,
     deleteRecipeIngredient,
@@ -11,7 +12,7 @@ import {
     deleteRecipe,
     getRecipeById,
     getRecipes,
-    Recipe,
+    RecipeInput,
     updateRecipe,
 } from "../models/recipeModel";
 import {
@@ -19,14 +20,21 @@ import {
     deleteRecipeTag,
     getRecipeTagsByRecipeId,
 } from "../models/recipeTagsModel";
-import { deleteFile, saveFileToFileSystem } from "../services/fileService";
+import {
+    deleteRecipeImageFiles,
+    exceedsRecipeImageLimit,
+    MAX_RECIPE_IMAGES,
+    syncRecipeImages,
+} from "../services/recipeImageService";
 
 const router = express.Router();
 router.use(authenticateJWT);
 
+const tooManyImagesMessage = `Maximum ${MAX_RECIPE_IMAGES} images per recipe`;
+
 // Create a new recipe
 router.post("/create", async (req, res) => {
-    const newRecipe: Recipe = {
+    const newRecipe: RecipeInput = {
         ...req.body,
     };
 
@@ -34,11 +42,11 @@ router.post("/create", async (req, res) => {
         return res.status(400).json({ message: "All fields are required" });
     }
 
-    try {
-        if (newRecipe.imageData) {
-            newRecipe.image = await saveFileToFileSystem(newRecipe.imageData);
-        }
+    if (exceedsRecipeImageLimit(newRecipe.recipeImages)) {
+        return res.status(400).json({ message: tooManyImagesMessage });
+    }
 
+    try {
         const recipe = await createRecipe(newRecipe);
 
         if (!recipe) {
@@ -53,10 +61,13 @@ router.post("/create", async (req, res) => {
             (recipeTag) => (recipeTag.recipeId = recipe.id)
         );
 
-        newRecipe.recipeIngredients.forEach(createRecipeIngredient);
-        newRecipe.recipeTags.forEach(createRecipeTag);
+        await Promise.all(
+            newRecipe.recipeIngredients.map(createRecipeIngredient)
+        );
+        await Promise.all(newRecipe.recipeTags.map(createRecipeTag));
+        await syncRecipeImages(recipe.id, newRecipe.recipeImages);
 
-        res.status(201).json(recipe);
+        res.status(201).json(await getRecipeById(recipe.id));
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: "Error creating recipe" });
@@ -87,22 +98,10 @@ router.post("", async (req, res) => {
 
 // Update a recipe
 router.put("/:id", async (req, res) => {
-    const updatedRecipe = req.body as Recipe;
+    const updatedRecipe = req.body as RecipeInput;
 
-    const existingRecipe = await getRecipeById(updatedRecipe.id);
-
-    if (existingRecipe?.image && updatedRecipe.imageData) {
-        deleteFile(existingRecipe.image);
-    }
-
-    if (updatedRecipe.imageData) {
-        updatedRecipe.image = await saveFileToFileSystem(
-            updatedRecipe.imageData
-        );
-    }
-
-    if (existingRecipe?.image && !updatedRecipe.image) {
-        deleteFile(existingRecipe.image);
+    if (exceedsRecipeImageLimit(updatedRecipe.recipeImages)) {
+        return res.status(400).json({ message: tooManyImagesMessage });
     }
 
     try {
@@ -150,6 +149,8 @@ router.put("/:id", async (req, res) => {
             }
         });
 
+        await syncRecipeImages(updatedRecipe.id, updatedRecipe.recipeImages);
+
         const recipe = await updateRecipe(updatedRecipe);
 
         if (!recipe) {
@@ -168,13 +169,11 @@ router.delete("/:id", async (req, res) => {
     const id = Number(req.params.id);
 
     try {
-        const recipe = await getRecipeById(id);
-
-        if (recipe?.image && recipe.imageData) {
-            deleteFile(recipe.image);
-        }
+        const recipeImages = await getRecipeImagesByRecipeId(id);
 
         await deleteRecipe(id);
+        await deleteRecipeImageFiles(recipeImages);
+
         res.status(200).json({ message: "Recipe deleted successfully" });
     } catch (err) {
         console.error(err);

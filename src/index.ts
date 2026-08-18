@@ -57,7 +57,7 @@ app.use(
 );
 
 // Body parsers
-app.use(bodyParser.json({ limit: "20mb" }));
+app.use(bodyParser.json({ limit: "50mb" }));
 app.use(express.json());
 
 // Session configuration (mainly for OAuth flow, not for primary auth)

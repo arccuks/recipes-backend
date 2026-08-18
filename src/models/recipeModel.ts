@@ -2,6 +2,11 @@ import prisma from "../config/prisma";
 import type { Prisma } from "../generated/prisma";
 import { Ingredient } from "./ingredientModel";
 import {
+    getRecipeImagesByRecipeId,
+    RecipeImage,
+    RecipeImageInput,
+} from "./recipeImageModel";
+import {
     getRecipeIngredientsByRecipeId,
     RecipeIngredient,
 } from "./recipeIngredientModel";
@@ -16,8 +21,11 @@ export interface Recipe {
     portion: number;
     recipeIngredients: RecipeIngredient[];
     recipeTags: RecipeTag[];
-    image?: string | null;
-    imageData?: string;
+    recipeImages: RecipeImage[];
+}
+
+export interface RecipeInput extends Omit<Recipe, "recipeImages"> {
+    recipeImages?: RecipeImageInput[];
 }
 
 export interface RecipeSearch {
@@ -38,8 +46,9 @@ export const getRecipeById = async (id: number): Promise<Recipe | null> => {
 
     const recipeIngredients = await getRecipeIngredientsByRecipeId(recipe.id);
     const recipeTags = await getRecipeTagsByRecipeId(recipe.id);
+    const recipeImages = await getRecipeImagesByRecipeId(recipe.id);
 
-    return { ...recipe, recipeIngredients, recipeTags };
+    return { ...recipe, recipeIngredients, recipeTags, recipeImages };
 };
 
 export const getRecipes = async (
@@ -98,7 +107,13 @@ export const getRecipes = async (
                     recipe.id,
                 );
                 const recipeTags = await getRecipeTagsByRecipeId(recipe.id);
-                return { ...recipe, recipeIngredients, recipeTags };
+                const recipeImages = await getRecipeImagesByRecipeId(recipe.id);
+                return {
+                    ...recipe,
+                    recipeIngredients,
+                    recipeTags,
+                    recipeImages,
+                };
             }),
         );
 
@@ -110,10 +125,7 @@ export const getRecipes = async (
 };
 
 export const createRecipe = async (
-    recipe: Pick<
-        Recipe,
-        "name" | "description" | "duration" | "portion" | "image"
-    >,
+    recipe: Pick<Recipe, "name" | "description" | "duration" | "portion">,
 ): Promise<Recipe | null> => {
     const createdRecipe = await prisma.recipes.create({
         data: {
@@ -121,7 +133,6 @@ export const createRecipe = async (
             description: recipe.description,
             duration: recipe.duration,
             portion: recipe.portion,
-            image: recipe.image,
         },
     });
 
@@ -131,7 +142,7 @@ export const createRecipe = async (
 export const updateRecipe = async (
     recipe: Pick<
         Recipe,
-        "id" | "name" | "description" | "duration" | "portion" | "image"
+        "id" | "name" | "description" | "duration" | "portion"
     >,
 ): Promise<Recipe | null> => {
     await prisma.recipes.update({
@@ -141,7 +152,6 @@ export const updateRecipe = async (
             description: recipe.description,
             duration: recipe.duration,
             portion: recipe.portion,
-            image: recipe.image,
         },
     });
 
