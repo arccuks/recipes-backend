@@ -176,7 +176,8 @@ class TokenAuthenticator(
 // 1. Login Request
 data class LoginRequest(
     val username: String,
-    val password: String
+    val password: String,
+    val deviceId: String
 )
 
 data class AuthResponse(
@@ -203,7 +204,9 @@ class AuthRepository(
 ) {
     suspend fun login(username: String, password: String): Result<Unit> {
         return try {
-            val response = authApi.login(LoginRequest(username, password))
+            val response = authApi.login(
+                LoginRequest(username, password, deviceIdStore.deviceId)
+            )
 
             when {
                 response.isSuccessful -> {
@@ -233,11 +236,47 @@ class AuthRepository(
 
 ## API Endpoints Reference
 
+## Device identity (`deviceId`)
+
+Send a `deviceId` with every login. The backend keeps **one refresh-token session per
+`(user, deviceId)`**, so a re-login from this install reuses its own session slot instead of
+disturbing the user's other devices.
+
+Generate it **once per install** and persist it. Never generate it per login, and never let the
+server generate it - a value that changes per call defeats the whole point and leaves one row per
+login behind.
+
+```kotlin
+class DeviceIdStore(context: Context) {
+    private val prefs = context.getSharedPreferences("device", Context.MODE_PRIVATE)
+
+    val deviceId: String
+        get() = prefs.getString(KEY, null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString(KEY, it).apply()
+        }
+
+    private companion object { const val KEY = "deviceId" }
+}
+```
+
+Rules the backend enforces:
+
+- The value must be a **uuid**. A malformed one is ignored - login still succeeds, but the session
+  gets no device slot and behaves like a legacy client.
+- Omitting `deviceId` is supported: every login then creates a new session, capped at 5 per device
+  description, oldest-used evicted first.
+- `deviceId` is always scoped by user, so it cannot reach another account's sessions.
+- A cleared app storage or reinstall yields a new id, and therefore a new session row. That is
+  expected; abandoned rows disappear when they expire.
+
+`/api/user-devices/:id` returns `deviceId` alongside `device`, so a device list can identify which
+entry is the current install.
+
 ### Authentication (`/api/auth`)
 
 | Method | Endpoint | Auth Required | Body | Response |
 |--------|----------|---------------|------|----------|
-| POST | `/login` | No | `{username, password}` | `{token, refreshToken}` |
+| POST | `/login` | No | `{username, password, deviceId?}` | `{token, refreshToken}` |
 | POST | `/logout` | No | `{refreshToken}` | `{message}` |
 | POST | `/refresh` | No | `{refreshToken}` | `{token, refreshToken}` |
 | POST | `/reset` | ADMIN | `{userId, newPassword}` | `{message}` |

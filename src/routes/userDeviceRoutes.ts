@@ -17,6 +17,7 @@ router.post("/:id", async (req, res) => {
         res.status(200).json(
             users?.map((userRefreshToken) => ({
                 id: userRefreshToken.id,
+                deviceId: userRefreshToken.deviceId,
                 device: userRefreshToken.deviceInfo,
                 lastLogin: userRefreshToken.lastUsed,
                 firstLogin: userRefreshToken.createdAt,

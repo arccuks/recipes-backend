@@ -149,6 +149,7 @@ model UserRefreshTokens {
   id               Int       @id @default(autoincrement())
   userId           Int
   refreshTokenHash String    @db.VarChar(64)
+  deviceId         String?   @db.VarChar(64)
   deviceInfo       String?   @db.VarChar(255)
   createdAt        DateTime? @default(now()) @db.DateTime(0)
   lastUsed         DateTime? @default(now()) @db.DateTime(0)
@@ -157,4 +158,5 @@ model UserRefreshTokens {
 
   @@index([userId], map: "FK_UserRefreshTokens_Users")
   @@index([refreshTokenHash], map: "IX_UserRefreshTokens_Hash")
+  @@index([userId, deviceId], map: "IX_UserRefreshTokens_UserDevice")
 }

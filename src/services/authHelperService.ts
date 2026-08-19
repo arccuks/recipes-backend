@@ -51,6 +51,26 @@ export const verifyTokenHash = async (token: string, hash: string) => {
     return await bcrypt.compare(token, hash);
 };
 
+const UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const readDeviceId = (value: unknown): string | null => {
+    if (typeof value !== "string") {
+        return null;
+    }
+
+    const candidate = value.trim().toLowerCase();
+
+    if (!UUID_PATTERN.test(candidate)) {
+        if (candidate.length > 0) {
+            console.warn("Ignoring malformed deviceId on an auth request");
+        }
+        return null;
+    }
+
+    return candidate;
+};
+
 export const getUserAgent = (headers: IncomingHttpHeaders) => {
     // Check multiple possible header names (proxies may use different names)
     const userAgent =

@@ -57,3 +57,10 @@ export const oauthConfig = {
     redirectUri: process.env.NEXTBYTE_REDIRECT_URI!,
     frontendUrl: stripTrailingSlashes(process.env.FRONTEND_URL ?? ""),
 };
+
+export const MAX_REFRESH_TOKENS_PER_DEVICE: number = parseInt(
+    process.env.MAX_REFRESH_TOKENS_PER_DEVICE || "5",
+    10,
+);
+
+export const REFRESH_TOKEN_ROTATION_GRACE_MS = 30_000;

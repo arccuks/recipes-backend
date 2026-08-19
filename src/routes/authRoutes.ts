@@ -4,7 +4,6 @@ import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
 import { createLoginAttempt } from "../models/loginAttemptModel";
 import {
-    getUserById,
     getUserByUsername,
     getUserByUsernameWithPassword,
     incUserLoginAttempt,
@@ -14,23 +13,20 @@ import {
 import {
     deleteUserRefreshToken,
     getUserRefreshTokenByHash,
-    updateUserRefreshToken,
 } from "../models/userRefreshTokenModel";
 import {
     extractDeviceInfo,
     hashRefreshToken,
     isBlocked,
+    readDeviceId,
     unblockUser,
 } from "../services/authHelperService";
 import {
-    parseDurationToMs,
-    REFRESH_TOKEN_EXPIRES_IN,
-} from "../services/configService";
-import {
-    generateAccessToken,
-    generateRefreshToken,
     generateUserTokens,
+    refreshUserTokens,
 } from "../services/tokenService";
+
+const SESSION_ENDED_MESSAGE = "Lietotāja sessija beigusies";
 
 const router = express.Router();
 
@@ -39,7 +35,7 @@ export interface ResponseApp {
 }
 
 router.post("/login", async (req, res) => {
-    const { username, password } = req.body;
+    const { username, password, deviceId } = req.body;
 
     const user = await getUserByUsernameWithPassword(username);
     if (!user)
@@ -73,7 +69,11 @@ router.post("/login", async (req, res) => {
 
     resetUserLoginAttempt(user);
 
-    const { token, refreshToken } = await generateUserTokens(user, extractDeviceInfo(req.headers));
+    const { token, refreshToken } = await generateUserTokens(
+        user,
+        extractDeviceInfo(req.headers),
+        readDeviceId(deviceId),
+    );
 
     res.json({ token, refreshToken });
 });
@@ -143,45 +143,17 @@ router.post("/refresh", async (req, res) => {
     const { refreshToken } = req.body;
 
     if (!refreshToken) {
-        return res.status(401).json({ message: "Lietotāja sessija beigusies" });
+        return res.status(401).json({ message: SESSION_ENDED_MESSAGE });
     }
 
-    const hash = hashRefreshToken(refreshToken);
-    const userToken = await getUserRefreshTokenByHash(hash);
+    const outcome = await refreshUserTokens(refreshToken);
 
-    if (!userToken) {
-        return res
-            .status(403)
-            .json({ message: "Lietotāja sessija beigusies" });
+    if (!outcome.ok) {
+        console.warn(`Refresh rejected (${outcome.reason}) from ip ${req.ip}`);
+        return res.status(403).json({ message: SESSION_ENDED_MESSAGE });
     }
 
-    if (userToken.expiresAt < new Date()) {
-        await deleteUserRefreshToken(userToken.id);
-        return res
-            .status(403)
-            .json({ message: "Lietotāja sessija beigusies" });
-    }
-
-    const user = await getUserById(userToken.userId);
-
-    if (!user) {
-        return res
-            .status(403)
-            .json({ message: "Lietotāja sessija beigusies" });
-    }
-
-    const newToken = generateAccessToken(user);
-    const newRefreshToken = generateRefreshToken();
-    const newHash = hashRefreshToken(newRefreshToken);
-    const newExpiresAt = new Date(Date.now() + parseDurationToMs(REFRESH_TOKEN_EXPIRES_IN));
-
-    userToken.refreshTokenHash = newHash;
-    userToken.lastUsed = new Date();
-    userToken.expiresAt = newExpiresAt;
-
-    await updateUserRefreshToken(userToken);
-
-    res.json({ token: newToken, refreshToken: newRefreshToken });
+    res.json({ token: outcome.token, refreshToken: outcome.refreshToken });
 });
 
 export default router;

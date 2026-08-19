@@ -6,6 +6,7 @@ export type UserRefreshToken = UserRefreshTokens;
 export interface UserRefreshTokenCreate {
     userId: number;
     refreshTokenHash: string;
+    deviceId: string | null;
     deviceInfo: string | null;
     expiresAt: Date;
 }
@@ -27,6 +28,7 @@ export const createUserRefreshToken = async (
         data: {
             userId: userRefreshToken.userId,
             refreshTokenHash: userRefreshToken.refreshTokenHash,
+            deviceId: userRefreshToken.deviceId,
             deviceInfo: userRefreshToken.deviceInfo,
             expiresAt: userRefreshToken.expiresAt,
         },
@@ -75,13 +77,62 @@ export const getUserRefreshTokenByHash = async (
     });
 };
 
-export const getUserRefreshTokenByUserIdAndDeviceInfo = async (
-    refreshToken: Pick<UserRefreshToken, "userId" | "deviceInfo">,
+export const deleteExpiredUserRefreshTokens = async (
+    userId: number,
+): Promise<void> => {
+    await prisma.userRefreshTokens.deleteMany({
+        where: { userId, expiresAt: { lt: new Date() } },
+    });
+};
+
+export const getUserRefreshTokenByUserIdAndDeviceId = async (
+    userId: number,
+    deviceId: string,
 ): Promise<UserRefreshToken | null> => {
     return prisma.userRefreshTokens.findFirst({
-        where: {
-            userId: refreshToken.userId,
-            deviceInfo: refreshToken.deviceInfo,
-        },
+        where: { userId, deviceId },
+    });
+};
+
+export const getUnidentifiedUserRefreshTokenIdsForDevice = async (
+    userId: number,
+    deviceInfo: string | null,
+): Promise<number[]> => {
+    const mostRecentlyUsedFirst = await prisma.userRefreshTokens.findMany({
+        where: { userId, deviceInfo, deviceId: null },
+        orderBy: [{ lastUsed: "desc" }, { id: "desc" }],
+        select: { id: true },
+    });
+
+    return mostRecentlyUsedFirst.map((token) => token.id);
+};
+
+export const deleteUserRefreshTokens = async (ids: number[]): Promise<void> => {
+    await prisma.userRefreshTokens.deleteMany({ where: { id: { in: ids } } });
+};
+
+export const updateUserRefreshTokenHashIfUnchanged = async (
+    id: number,
+    supersededHash: string,
+    nextHash: string,
+    expiresAt: Date,
+): Promise<boolean> => {
+    const { count } = await prisma.userRefreshTokens.updateMany({
+        where: { id, refreshTokenHash: supersededHash },
+        data: { refreshTokenHash: nextHash, lastUsed: new Date(), expiresAt },
+    });
+
+    return count === 1;
+};
+
+export const claimUserRefreshTokenSlot = async (
+    id: number,
+    refreshTokenHash: string,
+    deviceInfo: string | null,
+    expiresAt: Date,
+): Promise<void> => {
+    await prisma.userRefreshTokens.update({
+        where: { id },
+        data: { refreshTokenHash, deviceInfo, lastUsed: new Date(), expiresAt },
     });
 };

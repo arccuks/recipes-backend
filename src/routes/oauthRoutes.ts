@@ -2,7 +2,7 @@ import axios from "axios";
 import express from "express";
 import { v4 as uuidv4 } from "uuid";
 import { OAuthError } from "../enums/OAuthConsts";
-import { extractDeviceInfo } from "../services/authHelperService";
+import { extractDeviceInfo, readDeviceId } from "../services/authHelperService";
 import { missingOAuthEnv } from "../services/configService";
 import { generateCodeChallenge, generateCodeVerifier } from "../services/pkceService";
 import { generateUserTokens } from "../services/tokenService";
@@ -21,6 +21,7 @@ declare module "express-session" {
     interface SessionData {
         oauthState?: string;
         oauthCodeVerifier?: string;
+        oauthDeviceId?: string;
         redirectAfterLogin?: string;
         usedAuthCode?: string;
     }
@@ -52,6 +53,11 @@ router.get("/login", requireOAuthConfig, async (req, res) => {
         const redirectAfterLogin = req.query.redirect as string;
         if (redirectAfterLogin) {
             req.session.redirectAfterLogin = redirectAfterLogin;
+        }
+
+        const deviceId = readDeviceId(req.query.deviceId);
+        if (deviceId) {
+            req.session.oauthDeviceId = deviceId;
         }
 
         res.redirect(await buildAuthUrl(state, codeChallenge));
@@ -94,10 +100,15 @@ router.get("/callback", requireOAuthConfig, async (req, res) => {
             await assignDefaultRole(localUser.id);
         }
 
-        const { token, refreshToken } = await generateUserTokens(localUser, extractDeviceInfo(req.headers));
+        const { token, refreshToken } = await generateUserTokens(
+            localUser,
+            extractDeviceInfo(req.headers),
+            req.session.oauthDeviceId ?? null,
+        );
 
         delete req.session.oauthState;
         delete req.session.oauthCodeVerifier;
+        delete req.session.oauthDeviceId;
         delete req.session.usedAuthCode;
         delete req.session.redirectAfterLogin;
 
