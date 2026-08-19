@@ -1,15 +1,8 @@
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
-import {
-    deleteUser,
-    getUserById,
-    getUserByUsername,
-    getUsers,
-    updateUser,
-    User,
-} from "../models/userModel";
-import { getUserRolesByUserId } from "../models/userRoleModel";
+import { User, userModel } from "../models/userModel";
+import { userRoleModel } from "../models/userRoleModel";
 import {
     registerUser,
     setPassword,
@@ -32,7 +25,7 @@ router.post("/create", async (req, res) => {
         return res.status(400).json({ message: "All fields are required" });
     }
 
-    const userExisting = await getUserByUsername(newUser.username);
+    const userExisting = await userModel.getByUsername(newUser.username);
 
     if (userExisting?.id) {
         return res.status(400).json({ message: "Username already taken!" });
@@ -56,7 +49,7 @@ router.post("/create", async (req, res) => {
 // Get all users
 router.post("", async (req, res) => {
     try {
-        const users = await getUsers();
+        const users = await userModel.getAll();
         res.status(200).json(users);
     } catch (err) {
         console.log(err);
@@ -67,7 +60,7 @@ router.post("", async (req, res) => {
 // Get user by ID
 router.post("/:id", async (req, res) => {
     const userId = parseInt(req.params.id);
-    const user = await getUserById(userId);
+    const user = await userModel.getById(userId);
     res.status(200).json(user);
 });
 
@@ -75,7 +68,7 @@ router.post("/:id", async (req, res) => {
 router.put("/update", async (req, res) => {
     const updatedUser = req.body as User;
     try {
-        const user = await updateUser(updatedUser);
+        const user = await userModel.update(updatedUser);
         res.status(200).json(user);
     } catch (err) {
         console.log(err);
@@ -88,7 +81,7 @@ router.delete("/:id", async (req, res) => {
     const { id } = req.params;
 
     try {
-        await deleteUser(Number(id));
+        await userModel.remove(Number(id));
         res.status(200).json({ message: "User deleted successfully" });
     } catch (err) {
         console.log(err);
@@ -106,7 +99,7 @@ router.put("/:id/password", async (req, res) => {
     }
 
     try {
-        const user = await getUserById(userId);
+        const user = await userModel.getById(userId);
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
@@ -123,7 +116,7 @@ router.put("/:id/password", async (req, res) => {
 router.get("/:id/roles", async (req, res) => {
     const userId = Number(req.params.id);
     try {
-        const userRoles = await getUserRolesByUserId(userId);
+        const userRoles = await userRoleModel.getRolesByUserId(userId);
         res.status(200).json(userRoles);
     } catch (err) {
         console.log(err);

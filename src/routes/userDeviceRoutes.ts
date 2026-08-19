@@ -1,10 +1,7 @@
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
-import {
-    deleteUserRefreshTokenByUserIdAndId,
-    getUserRefreshTokenByUserId,
-} from "../models/userRefreshTokenModel";
+import { userRefreshTokenModel } from "../models/userRefreshTokenModel";
 
 const router = express.Router();
 router.use(authenticateJWT, authorizeRole(Roles.admin));
@@ -13,7 +10,7 @@ router.use(authenticateJWT, authorizeRole(Roles.admin));
 router.post("/:id", async (req, res) => {
     const userId = parseInt(req.params.id);
     try {
-        const users = await getUserRefreshTokenByUserId(userId);
+        const users = await userRefreshTokenModel.findMany({ userId });
         res.status(200).json(
             users?.map((userRefreshToken) => ({
                 id: userRefreshToken.id,
@@ -34,7 +31,7 @@ router.delete("/:userId/:id", async (req, res) => {
     const id = parseInt(req.params.id);
 
     try {
-        await deleteUserRefreshTokenByUserIdAndId(userId, id);
+        await userRefreshTokenModel.removeByUserIdAndId(userId, id);
         res.status(200).json({ message: "Loma dzēsta" });
     } catch {
         res.status(500).json({ message: "Lomu neizdevās dzēst" });

@@ -1,10 +1,7 @@
 import {
-    createRecipeImage,
-    deleteRecipeImage,
-    getRecipeImagesByRecipeId,
     RecipeImage,
     RecipeImageInput,
-    updateRecipeImageSortOrder,
+    recipeImageModel,
 } from "../models/recipeImageModel";
 import { deleteFile, saveFileToFileSystem } from "./fileService";
 
@@ -48,7 +45,7 @@ export const syncRecipeImages = async (
     recipeId: number,
     images: RecipeImageInput[] = [],
 ): Promise<void> => {
-    const existingImages = await getRecipeImagesByRecipeId(recipeId);
+    const existingImages = await recipeImageModel.findMany({ recipeId });
     const uploadedPaths = await uploadInOrder(images);
 
     const keptIds = new Set(
@@ -64,7 +61,11 @@ export const syncRecipeImages = async (
         const uploadedPath = uploadedPaths[sortOrder];
 
         if (uploadedPath) {
-            await createRecipeImage({ recipeId, path: uploadedPath, sortOrder });
+            await recipeImageModel.create({
+                recipeId,
+                path: uploadedPath,
+                sortOrder,
+            });
             continue;
         }
 
@@ -73,12 +74,12 @@ export const syncRecipeImages = async (
         );
 
         if (existingImage && existingImage.sortOrder !== sortOrder) {
-            await updateRecipeImageSortOrder(existingImage.id, sortOrder);
+            await recipeImageModel.update({ id: existingImage.id, sortOrder });
         }
     }
 
     for (const removedImage of removedImages) {
-        await deleteRecipeImage(removedImage.id);
+        await recipeImageModel.remove(removedImage.id);
     }
 
     await deleteRecipeImageFiles(removedImages);

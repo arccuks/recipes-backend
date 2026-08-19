@@ -1,11 +1,7 @@
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
-import {
-    createUserRole,
-    deleteUserRole,
-    UserRole,
-} from "../models/userRoleModel";
+import { UserRole, userRoleModel } from "../models/userRoleModel";
 import { ResponseApp } from "./authRoutes";
 
 const router = express.Router();
@@ -18,7 +14,7 @@ router.post<string, string, ResponseApp, UserRole>(
         const newUserRole = req.body;
 
         try {
-            await createUserRole(newUserRole);
+            await userRoleModel.create(newUserRole);
             res.status(200).json({ message: "Loma pievienota" });
         } catch {
             res.status(500).json({ message: "Lomu neizdevās pievienot" });
@@ -32,7 +28,7 @@ router.post<string, string, ResponseApp, UserRole>(
         const newUserRole = req.body;
 
         try {
-            await deleteUserRole(newUserRole);
+            await userRoleModel.remove(newUserRole.id);
             res.status(200).json({ message: "Loma dzēsta" });
         } catch {
             res.status(500).json({ message: "Lomu neizdevās dzēst" });

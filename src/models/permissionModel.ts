@@ -1,44 +1,18 @@
 import prisma from "../config/prisma";
-import type { Permissions } from "../generated/prisma";
+import type { Permissions, Prisma } from "../generated/prisma";
+import { createModel } from "./base/modelFactory";
 
 export type Permission = Permissions;
 
-export const getPermissionById = async (
-    id: number,
-): Promise<Permission | null> => {
-    return prisma.permissions.findUnique({ where: { id } });
-};
+const base = createModel({
+    delegate: prisma.permissions,
+    toEntity: (permission: Permission) => permission,
+    createFields: ["name", "code"],
+    updateFields: ["name"],
+});
 
-export const getPermissionByCode = async (
-    code: string,
-): Promise<Permission | null> => {
-    return prisma.permissions.findFirst({ where: { code } });
-};
-
-export const getPermissions = async (): Promise<Permission[]> => {
-    return prisma.permissions.findMany();
-};
-
-export const createPermission = async (
-    permission: Pick<Permission, "name" | "code">,
-): Promise<Permission> => {
-    return prisma.permissions.create({
-        data: {
-            name: permission.name,
-            code: permission.code,
-        },
-    });
-};
-
-export const updatePermission = async (
-    permission: Pick<Permission, "id" | "name">,
-): Promise<Permission> => {
-    return prisma.permissions.update({
-        where: { id: permission.id },
-        data: { name: permission.name },
-    });
-};
-
-export const deletePermission = async (id: number): Promise<void> => {
-    await prisma.permissions.delete({ where: { id } });
+export const permissionModel = {
+    ...base,
+    getByCode: (code: string): Promise<Permission | null> =>
+        base.findOne({ code } satisfies Prisma.PermissionsWhereInput),
 };

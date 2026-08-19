@@ -37,7 +37,7 @@ Note: There is no test suite configured in this project.
 ```
 src/
 ├── routes/      # Express route handlers (API endpoints)
-├── models/      # Database operations using Prisma
+├── models/      # Database operations using Prisma (base/ holds the CRUD factory)
 ├── services/    # Business logic (JWT, auth, file/image handling)
 ├── middleware/  # JWT authentication and role authorization
 ├── config/      # Prisma client, auth config
@@ -48,6 +48,8 @@ src/
 ### Key Patterns
 
 **Prisma Models**: Models in `src/models/` wrap Prisma client calls. Each model file exports typed functions for database operations. Prisma client is configured in `config/prisma.ts` with MariaDB adapter.
+
+**Model factory**: `src/models/base/modelFactory.ts` exports `createModel`, which returns one object per model exposing `getById`, `getAll`, `findOne(where)`, `findMany(where)`, `create`, `update`, `remove` — so callers write `tagModel.getById(id)`, never `getTagById(id)`. Config: the Prisma delegate, `toEntity` (the row mapper — its signature is what infers `Entity` and `Row`, so no explicit type arguments are needed), `createFields` plus optional `updateFields` (writable columns, constrained to non-array non-`id` keys shared by the domain type and the Prisma row), shared read `args` (`include`/`select`/`omit`), and `listArgs` (`orderBy`, `findMany` only). Create/update input types are derived from the field lists, with nullable columns becoming optional properties. Extend a model by spreading it: `export const roleModel = { ...base, getByCode: (code) => base.findOne({ code }) }`. Used by every id-keyed model, including `userModel` (whose base `args` omit `password`, with `getByIdWithPassword` / `getByUsernameWithPassword` / `setPasswordHash` spread in beside it) and `userRefreshTokenModel`. Only `shopProductPriceModel` stays hand-written — it has no id-keyed CRUD and `replaceForIngredient` owns a transaction (rationale in `tasks/todo-model-crud-framework.md`).
 
 **Authentication Flow**:
 

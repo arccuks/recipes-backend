@@ -1,15 +1,7 @@
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
-import {
-    createPermission,
-    deletePermission,
-    getPermissionByCode,
-    getPermissionById,
-    getPermissions,
-    Permission,
-    updatePermission,
-} from "../models/permissionModel";
+import { Permission, permissionModel } from "../models/permissionModel";
 
 const router = express.Router();
 router.use(authenticateJWT, authorizeRole(Roles.admin));
@@ -22,14 +14,16 @@ router.post("/create", async (req, res) => {
         return res.status(400).json({ message: "All fields are required" });
     }
 
-    const permissionExisting = await getPermissionByCode(newPermission.code);
+    const permissionExisting = await permissionModel.getByCode(
+        newPermission.code,
+    );
 
     if (permissionExisting?.id) {
         return res.status(400).json({ message: "Permission already exists" });
     }
 
     try {
-        const permission = await createPermission(newPermission);
+        const permission = await permissionModel.create(newPermission);
         res.status(200).json(permission);
     } catch (err) {
         console.log(err);
@@ -39,7 +33,7 @@ router.post("/create", async (req, res) => {
 
 router.post("/", async (req, res) => {
     try {
-        const permissions = await getPermissions();
+        const permissions = await permissionModel.getAll();
         res.status(200).json(permissions);
     } catch (err) {
         console.log(err);
@@ -50,7 +44,7 @@ router.post("/", async (req, res) => {
 // Get permission by ID
 router.post("/:id", async (req, res) => {
     const permissionId = parseInt(req.params.id);
-    const permission = await getPermissionById(permissionId);
+    const permission = await permissionModel.getById(permissionId);
     res.status(200).json(permission);
 });
 
@@ -58,7 +52,7 @@ router.post("/:id", async (req, res) => {
 router.put("/update", async (req, res) => {
     const updatedPermission = req.body as Permission;
     try {
-        const permission = await updatePermission(updatedPermission);
+        const permission = await permissionModel.update(updatedPermission);
         res.status(200).json(permission);
     } catch (err) {
         console.log(err);
@@ -70,7 +64,7 @@ router.put("/update", async (req, res) => {
 router.delete("/:id", async (req, res) => {
     const permissionId = Number(req.params.id);
     try {
-        await deletePermission(permissionId);
+        await permissionModel.remove(permissionId);
         res.status(200).json({ message: "Permission deleted successfully" });
     } catch (err) {
         console.log(err);

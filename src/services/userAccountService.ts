@@ -1,9 +1,4 @@
-import {
-    createUser,
-    getUserByUsername,
-    setUserPasswordHash,
-    User,
-} from "../models/userModel";
+import { User, userModel } from "../models/userModel";
 import { hashPassword } from "./passwordService";
 
 export interface UserRegistration {
@@ -26,7 +21,7 @@ export interface OAuthUserRegistration {
 export const registerUser = async (
     registration: UserRegistration,
 ): Promise<User> =>
-    createUser({
+    userModel.create({
         username: registration.username,
         passwordHash: await hashPassword(registration.password),
         name: registration.name || "",
@@ -37,7 +32,7 @@ export const registerUser = async (
 export const registerOAuthUser = async (
     registration: OAuthUserRegistration,
 ): Promise<User> =>
-    createUser({
+    userModel.create({
         username: registration.username,
         passwordHash: null,
         name: registration.name || "",
@@ -51,13 +46,13 @@ export const setPassword = async (
     userId: number,
     newPassword: string,
 ): Promise<User> =>
-    setUserPasswordHash(userId, await hashPassword(newPassword));
+    userModel.setPasswordHash(userId, await hashPassword(newPassword));
 
 export const resetPasswordByUsername = async (
     username: string,
     newPassword: string,
 ): Promise<User | null> => {
-    const user = await getUserByUsername(username);
+    const user = await userModel.getByUsername(username);
 
     if (!user) {
         return null;

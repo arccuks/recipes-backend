@@ -1,25 +1,9 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/authMiddleware";
-import { getRecipeImagesByRecipeId } from "../models/recipeImageModel";
-import {
-    createRecipeIngredient,
-    deleteRecipeIngredient,
-    getRecipeIngredientsByRecipeId,
-    updateRecipeIngredient,
-} from "../models/recipeIngredientModel";
-import {
-    createRecipe,
-    deleteRecipe,
-    getRecipeById,
-    getRecipes,
-    RecipeInput,
-    updateRecipe,
-} from "../models/recipeModel";
-import {
-    createRecipeTag,
-    deleteRecipeTag,
-    getRecipeTagsByRecipeId,
-} from "../models/recipeTagsModel";
+import { recipeImageModel } from "../models/recipeImageModel";
+import { recipeIngredientModel } from "../models/recipeIngredientModel";
+import { RecipeInput, recipeModel } from "../models/recipeModel";
+import { recipeTagModel } from "../models/recipeTagsModel";
 import {
     deleteRecipeImageFiles,
     exceedsRecipeImageLimit,
@@ -47,7 +31,7 @@ router.post("/create", async (req, res) => {
     }
 
     try {
-        const recipe = await createRecipe(newRecipe);
+        const recipe = await recipeModel.create(newRecipe);
 
         newRecipe.recipeIngredients.forEach(
             (recipeIngredient) => (recipeIngredient.recipeId = recipe.id)
@@ -57,12 +41,18 @@ router.post("/create", async (req, res) => {
         );
 
         await Promise.all(
-            newRecipe.recipeIngredients.map(createRecipeIngredient)
+            newRecipe.recipeIngredients.map((recipeIngredient) =>
+                recipeIngredientModel.create(recipeIngredient)
+            )
         );
-        await Promise.all(newRecipe.recipeTags.map(createRecipeTag));
+        await Promise.all(
+            newRecipe.recipeTags.map((recipeTag) =>
+                recipeTagModel.create(recipeTag)
+            )
+        );
         await syncRecipeImages(recipe.id, newRecipe.recipeImages);
 
-        res.status(201).json(await getRecipeById(recipe.id));
+        res.status(201).json(await recipeModel.getById(recipe.id));
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: "Error creating recipe" });
@@ -71,7 +61,7 @@ router.post("/create", async (req, res) => {
 
 // Get a recipe by ID
 router.post("/:id", async (req, res) => {
-    const recipe = await getRecipeById(Number(req.params.id));
+    const recipe = await recipeModel.getById(Number(req.params.id));
 
     if (!recipe) {
         return res.status(404).json({ message: "Recipe not found" });
@@ -83,7 +73,7 @@ router.post("/:id", async (req, res) => {
 // Get all recipes
 router.post("", async (req, res) => {
     try {
-        const recipes = await getRecipes(req.body);
+        const recipes = await recipeModel.search(req.body);
         res.status(200).json(recipes);
     } catch (err) {
         console.error(err);
@@ -100,9 +90,9 @@ router.put("/:id", async (req, res) => {
     }
 
     try {
-        const existingRecipeIngredients = await getRecipeIngredientsByRecipeId(
-            updatedRecipe.id
-        );
+        const existingRecipeIngredients = await recipeIngredientModel.findMany({
+            recipeId: updatedRecipe.id,
+        });
 
         await Promise.all(
             updatedRecipe.recipeIngredients.map((recipeIngredient) => {
@@ -111,11 +101,11 @@ router.put("/:id", async (req, res) => {
                 );
 
                 return exists
-                    ? updateRecipeIngredient({
+                    ? recipeIngredientModel.update({
                           ...recipeIngredient,
                           id: exists.id,
                       })
-                    : createRecipeIngredient(recipeIngredient);
+                    : recipeIngredientModel.create(recipeIngredient);
             })
         );
 
@@ -127,17 +117,19 @@ router.put("/:id", async (req, res) => {
                             (iri) => iri.ingredientId === ei.ingredientId
                         )
                 )
-                .map((ei) => deleteRecipeIngredient(ei.id))
+                .map((ei) => recipeIngredientModel.remove(ei.id))
         );
 
-        const existingTags = await getRecipeTagsByRecipeId(updatedRecipe.id);
+        const existingTags = await recipeTagModel.findMany({
+            recipeId: updatedRecipe.id,
+        });
 
         await Promise.all(
             updatedRecipe.recipeTags
                 .filter(
                     (rt) => !existingTags.find((ert) => ert.tagId === rt.tagId)
                 )
-                .map(createRecipeTag)
+                .map((rt) => recipeTagModel.create(rt))
         );
 
         await Promise.all(
@@ -148,12 +140,12 @@ router.put("/:id", async (req, res) => {
                             (iri) => iri.tagId === ei.tagId
                         )
                 )
-                .map((ei) => deleteRecipeTag(ei.id))
+                .map((ei) => recipeTagModel.remove(ei.id))
         );
 
         await syncRecipeImages(updatedRecipe.id, updatedRecipe.recipeImages);
 
-        const recipe = await updateRecipe(updatedRecipe);
+        const recipe = await recipeModel.update(updatedRecipe);
 
         res.status(200).json(recipe);
     } catch (err) {
@@ -167,9 +159,9 @@ router.delete("/:id", async (req, res) => {
     const id = Number(req.params.id);
 
     try {
-        const recipeImages = await getRecipeImagesByRecipeId(id);
+        const recipeImages = await recipeImageModel.findMany({ recipeId: id });
 
-        await deleteRecipe(id);
+        await recipeModel.remove(id);
         await deleteRecipeImageFiles(recipeImages);
 
         res.status(200).json({ message: "Recipe deleted successfully" });

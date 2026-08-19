@@ -1,5 +1,5 @@
 import express from 'express';
-import { getUserById, getUserByIdWithPassword, updateUser, User } from '../models/userModel';
+import { User, userModel } from '../models/userModel';
 import { authenticateJWT, AuthRequest } from '../middleware/authMiddleware';
 import { passwordMatches } from '../services/passwordService';
 import { setPassword } from '../services/userAccountService';
@@ -119,7 +119,7 @@ class UserProfileService {
      * Updates user profile
      */
     static async updateUserProfile(userId: number, updates: UpdateProfileRequest): Promise<User> {
-        const user = await getUserById(userId);
+        const user = await userModel.getById(userId);
         if (!user) {
             throw new Error(ERROR_MESSAGES.USER_NOT_FOUND);
         }
@@ -132,14 +132,14 @@ class UserProfileService {
             email: updates.email !== undefined ? updates.email.trim() : user.email,
         };
 
-        return updateUser(updatedUser);
+        return userModel.update(updatedUser);
     }
 
     /**
      * Changes user password
      */
     static async changeUserPassword(userId: number, passwordData: ChangePasswordRequest): Promise<void> {
-        const user = await getUserByIdWithPassword(userId);
+        const user = await userModel.getByIdWithPassword(userId);
         if (!user) {
             throw new Error(ERROR_MESSAGES.USER_NOT_FOUND);
         }
@@ -174,7 +174,7 @@ router.get('/', authenticateJWT, async (req: AuthRequest, res) => {
             });
         }
 
-        const user = await getUserById(userId);
+        const user = await userModel.getById(userId);
         if (!user) {
             return res.status(404).json({
                 error: 'not_found',

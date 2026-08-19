@@ -2,9 +2,7 @@ import axios, { AxiosError } from "axios";
 import crypto from "crypto";
 import express from "express";
 import {
-    getUserByEmail,
-    getUserByOAuthId,
-    getUserByUsername,
+    userModel,
     User,
 } from "../models/userModel";
 import { oauthConfig } from "./configService";
@@ -191,15 +189,15 @@ export const processOAuthUser = async (
     const oauthUserId = oauthUser.id || oauthUser.sub || "";
 
     let localUser = oauthUserId
-        ? await getUserByOAuthId(OAuthProvider.NEXTBYTE, oauthUserId)
+        ? await userModel.getByOAuthId(OAuthProvider.NEXTBYTE, oauthUserId)
         : null;
 
     if (!localUser && oauthUser.email) {
-        localUser = await getUserByEmail(oauthUser.email);
+        localUser = await userModel.getByEmail(oauthUser.email);
     }
 
     if (!localUser && oauthUser.username) {
-        localUser = await getUserByUsername(oauthUser.username);
+        localUser = await userModel.getByUsername(oauthUser.username);
     }
 
     if (localUser) {

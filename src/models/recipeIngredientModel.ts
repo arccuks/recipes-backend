@@ -1,6 +1,7 @@
 import prisma from "../config/prisma";
 import type { Prisma } from "../generated/prisma";
-import { Ingredient } from "./ingredientModel";
+import { createModel } from "./base/modelFactory";
+import type { Ingredient } from "./ingredientModel";
 
 export interface RecipeIngredient {
     id: number;
@@ -11,81 +12,37 @@ export interface RecipeIngredient {
     ingredient?: Ingredient | null;
 }
 
-export const recipeIngredientsWithIngredient = {
-    orderBy: { ingredientId: "asc" },
+const withIngredient = {
     include: { ingredient: true },
+} satisfies Prisma.RecipeIngredientsDefaultArgs;
+
+const byIngredientId = {
+    orderBy: { ingredientId: "asc" },
 } satisfies Prisma.RecipeIngredientsFindManyArgs;
 
-export type RecipeIngredientRow = Prisma.RecipeIngredientsGetPayload<{
-    include: { ingredient: true };
-}>;
+export const recipeIngredientsWithIngredient = {
+    ...withIngredient,
+    ...byIngredientId,
+};
+
+export type RecipeIngredientRow = Prisma.RecipeIngredientsGetPayload<
+    typeof withIngredient
+>;
+
+const toRecipeIngredient = (row: RecipeIngredientRow): RecipeIngredient => ({
+    ...row,
+    amount: row.amount.toNumber(),
+});
 
 export const toRecipeIngredients = (
     rows: RecipeIngredientRow[],
-): RecipeIngredient[] =>
-    rows.map((row) => ({
-        id: row.id,
-        recipeId: row.recipeId,
-        ingredientId: row.ingredientId,
-        amount: row.amount.toNumber(),
-        uom: row.uom,
-        ingredient: row.ingredient,
-    }));
+): RecipeIngredient[] => rows.map(toRecipeIngredient);
 
-export const getRecipeIngredientsByRecipeId = async (
-    recipeId: number,
-): Promise<RecipeIngredient[]> => {
-    const recipeIngredients = await prisma.recipeIngredients.findMany({
-        where: { recipeId },
-        ...recipeIngredientsWithIngredient,
-    });
-
-    return toRecipeIngredients(recipeIngredients);
-};
-
-export const getRecipeIngredientById = async (
-    id: number,
-): Promise<RecipeIngredient | null> => {
-    const ri = await prisma.recipeIngredients.findUnique({ where: { id } });
-    if (!ri) return null;
-    return {
-        ...ri,
-        amount: ri.amount.toNumber(),
-    };
-};
-
-export const updateRecipeIngredient = async (
-    recipeIngredient: Pick<RecipeIngredient, "id" | "amount" | "uom">,
-): Promise<RecipeIngredient | null> => {
-    const ri = await prisma.recipeIngredients.update({
-        where: { id: recipeIngredient.id },
-        data: {
-            amount: recipeIngredient.amount,
-            uom: recipeIngredient.uom,
-        },
-    });
-    return {
-        ...ri,
-        amount: ri.amount.toNumber(),
-    };
-};
-
-export const deleteRecipeIngredient = async (id: number): Promise<void> => {
-    await prisma.recipeIngredients.delete({ where: { id } });
-};
-
-export const createRecipeIngredient = async (
-    recipeIngredient: Pick<
-        RecipeIngredient,
-        "recipeId" | "ingredientId" | "amount" | "uom"
-    >,
-): Promise<void> => {
-    await prisma.recipeIngredients.create({
-        data: {
-            recipeId: recipeIngredient.recipeId,
-            ingredientId: recipeIngredient.ingredientId,
-            amount: recipeIngredient.amount,
-            uom: recipeIngredient.uom,
-        },
-    });
-};
+export const recipeIngredientModel = createModel({
+    delegate: prisma.recipeIngredients,
+    args: withIngredient,
+    listArgs: byIngredientId,
+    toEntity: toRecipeIngredient,
+    createFields: ["recipeId", "ingredientId", "amount", "uom"],
+    updateFields: ["amount", "uom"],
+});

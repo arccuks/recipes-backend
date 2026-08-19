@@ -1,16 +1,12 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/authMiddleware";
-import {
-    getLoginAttemptById,
-    getLoginAttempts,
-} from "../models/loginAttemptModel";
-import { deleteTag } from "../models/tagModel";
+import { loginAttemptModel } from "../models/loginAttemptModel";
 
 const router = express.Router();
 router.use(authenticateJWT);
 
 router.post("/:id", async (req, res) => {
-    const item = await getLoginAttemptById(Number(req.params.id));
+    const item = await loginAttemptModel.getById(Number(req.params.id));
 
     if (!item) {
         return res.status(404).json({ message: "Entry not found" });
@@ -21,7 +17,7 @@ router.post("/:id", async (req, res) => {
 
 router.post("", async (req, res) => {
     try {
-        const tags = await getLoginAttempts();
+        const tags = await loginAttemptModel.getAll();
         res.status(200).json(tags);
     } catch (err) {
         console.error(err);
@@ -33,11 +29,13 @@ router.delete("/:id", async (req, res) => {
     const { id } = req.params;
 
     try {
-        await deleteTag(Number(id));
-        res.status(200).json({ message: "Tag deleted successfully" });
+        await loginAttemptModel.remove(Number(id));
+        res.status(200).json({
+            message: "Login attempt deleted successfully",
+        });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ message: "Error deleting tag" });
+        res.status(500).json({ message: "Error deleting login attempt" });
     }
 });
 

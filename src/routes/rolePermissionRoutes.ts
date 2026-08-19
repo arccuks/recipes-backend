@@ -2,9 +2,8 @@ import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
 import {
-    createRolePermission,
-    deleteRolePermissions,
     RolePermission,
+    rolePermissionModel,
 } from "../models/rolePermissions";
 import { ResponseApp } from "./authRoutes";
 
@@ -18,7 +17,7 @@ router.post<string, string, ResponseApp, RolePermission>(
         const newRolePermission = req.body;
 
         try {
-            await createRolePermission(newRolePermission);
+            await rolePermissionModel.create(newRolePermission);
             res.status(200).json({ message: "Tiesība pievienota" });
         } catch {
             res.status(500).json({ message: "Tiesība neizdevās pievienot" });
@@ -32,7 +31,7 @@ router.post<string, string, ResponseApp, RolePermission>(
         const rolePermission = req.body;
 
         try {
-            await deleteRolePermissions(rolePermission);
+            await rolePermissionModel.remove(rolePermission.id);
             res.status(200).json({ message: "Tiesība dzēsta" });
         } catch {
             res.status(500).json({ message: "Tiesību neizdevās dzēst" });

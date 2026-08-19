@@ -1,13 +1,13 @@
-import { getRoleByCode } from "../models/roleModel";
-import { createUserRole } from "../models/userRoleModel";
+import { roleModel } from "../models/roleModel";
+import { userRoleModel } from "../models/userRoleModel";
 import { OAUTH_DEFAULT_ROLE_CODES } from "../enums/OAuthConsts";
 
 export const assignDefaultRole = async (userId: number): Promise<void> => {
     for (const roleCode of OAUTH_DEFAULT_ROLE_CODES) {
         try {
-            const role = await getRoleByCode(roleCode);
+            const role = await roleModel.getByCode(roleCode);
             if (role) {
-                await createUserRole({ userId, roleId: role.id });
+                await userRoleModel.create({ userId, roleId: role.id });
                 return;
             }
         } catch {

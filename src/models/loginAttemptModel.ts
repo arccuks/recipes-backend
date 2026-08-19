@@ -1,67 +1,16 @@
 import prisma from "../config/prisma";
-import type { LoginAttempts } from "../generated/prisma";
+import type { LoginAttempts, Prisma } from "../generated/prisma";
+import { createModel } from "./base/modelFactory";
 
-// Serialized type with number instead of bigint for JSON compatibility
-export type LoginAttempt = Omit<LoginAttempts, "attemptTime"> & {
-    attemptTime: number | null;
-};
+export type LoginAttempt = LoginAttempts;
 
-export interface LoginAttemptCreateModel {
-    ip?: string;
-    username: string;
-    attemptTime: number;
-    success: boolean;
-}
+const newestFirst = {
+    orderBy: { attemptTime: "desc" },
+} satisfies Prisma.LoginAttemptsFindManyArgs;
 
-// Convert BigInt fields to Number for JSON serialization
-const serializeLoginAttempt = (attempt: LoginAttempts): LoginAttempt => ({
-    ...attempt,
-    attemptTime: attempt.attemptTime ? Number(attempt.attemptTime) : null,
+export const loginAttemptModel = createModel({
+    delegate: prisma.loginAttempts,
+    listArgs: newestFirst,
+    toEntity: (attempt: LoginAttempt) => attempt,
+    createFields: ["ip", "username", "success"],
 });
-
-export const getLoginAttemptById = async (
-    id: number,
-): Promise<LoginAttempt | null> => {
-    const attempt = await prisma.loginAttempts.findUnique({ where: { id } });
-    return attempt ? serializeLoginAttempt(attempt) : null;
-};
-
-export const getLoginAttempts = async (): Promise<LoginAttempt[]> => {
-    const attempts = await prisma.loginAttempts.findMany({
-        orderBy: { attemptTime: "desc" },
-    });
-    return attempts.map(serializeLoginAttempt);
-};
-
-export const createLoginAttempt = async (
-    loginAttempt: LoginAttemptCreateModel,
-): Promise<LoginAttempt> => {
-    const created = await prisma.loginAttempts.create({
-        data: {
-            ip: loginAttempt.ip,
-            username: loginAttempt.username,
-            attemptTime: loginAttempt.attemptTime,
-            success: loginAttempt.success,
-        },
-    });
-    return serializeLoginAttempt(created);
-};
-
-export const updateLoginAttempt = async (
-    loginAttempt: LoginAttempt,
-): Promise<LoginAttempt> => {
-    const updated = await prisma.loginAttempts.update({
-        where: { id: loginAttempt.id },
-        data: {
-            ip: loginAttempt.ip,
-            username: loginAttempt.username,
-            attemptTime: loginAttempt.attemptTime,
-            success: loginAttempt.success,
-        },
-    });
-    return serializeLoginAttempt(updated);
-};
-
-export const deleteLoginAttempt = async (id: number): Promise<void> => {
-    await prisma.loginAttempts.delete({ where: { id } });
-};

@@ -1,15 +1,9 @@
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
-import { createLoginAttempt } from "../models/loginAttemptModel";
-import {
-    getUserByUsername,
-    getUserByUsernameWithPassword,
-} from "../models/userModel";
-import {
-    deleteUserRefreshToken,
-    getUserRefreshTokenByHash,
-} from "../models/userRefreshTokenModel";
+import { loginAttemptModel } from "../models/loginAttemptModel";
+import { userModel } from "../models/userModel";
+import { userRefreshTokenModel } from "../models/userRefreshTokenModel";
 import {
     extractDeviceInfo,
     hashRefreshToken,
@@ -38,7 +32,7 @@ export interface ResponseApp {
 router.post("/login", async (req, res) => {
     const { username, password, deviceId } = req.body;
 
-    const user = await getUserByUsernameWithPassword(username);
+    const user = await userModel.getByUsernameWithPassword(username);
     if (!user)
         return res
             .status(401)
@@ -53,11 +47,10 @@ router.post("/login", async (req, res) => {
 
     const isPasswordValid = await passwordMatches(password, user.password);
 
-    await createLoginAttempt({
+    await loginAttemptModel.create({
         ip: req.ip,
         success: isPasswordValid,
         username,
-        attemptTime: Date.now(),
     });
 
     if (!isPasswordValid) {
@@ -117,7 +110,7 @@ router.post(
         const { username } = req.body;
 
         try {
-            const user = await getUserByUsername(username);
+            const user = await userModel.getByUsername(username);
             if (!user) {
                 res.status(400).json({ message: "Nevaru atbloķēt lietotāju" });
                 return;
@@ -143,13 +136,13 @@ router.post("/logout", async (req, res) => {
     }
 
     const hash = hashRefreshToken(refreshToken);
-    const userToken = await getUserRefreshTokenByHash(hash);
+    const userToken = await userRefreshTokenModel.getByHash(hash);
 
     if (!userToken) {
         return res.status(404).json({ message: "Refresh token not found" });
     }
 
-    await deleteUserRefreshToken(userToken.id);
+    await userRefreshTokenModel.remove(userToken.id);
     return res.status(200).json({ message: "Logout successful" });
 });
 

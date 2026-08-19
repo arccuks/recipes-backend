@@ -1,5 +1,6 @@
 import prisma from "../config/prisma";
 import type { Prisma } from "../generated/prisma";
+import { createModel } from "./base/modelFactory";
 import { Ingredient } from "./ingredientModel";
 import {
     recipeImagesInSortOrder,
@@ -38,15 +39,20 @@ export interface RecipeSearch {
     tags?: Tag[];
 }
 
-const withRecipeRelations = {
-    recipeIngredients: recipeIngredientsWithIngredient,
-    recipeTags: recipeTagsWithTag,
-    recipeImages: recipeImagesInSortOrder,
-} satisfies Prisma.RecipesInclude;
+export type RecipeFields = Pick<
+    Recipe,
+    "name" | "description" | "duration" | "portion"
+>;
 
-type RecipeRow = Prisma.RecipesGetPayload<{
-    include: typeof withRecipeRelations;
-}>;
+const withRecipeRelations = {
+    include: {
+        recipeIngredients: recipeIngredientsWithIngredient,
+        recipeTags: recipeTagsWithTag,
+        recipeImages: recipeImagesInSortOrder,
+    },
+} satisfies Prisma.RecipesDefaultArgs;
+
+type RecipeRow = Prisma.RecipesGetPayload<typeof withRecipeRelations>;
 
 const toRecipe = ({
     recipeIngredients,
@@ -60,18 +66,16 @@ const toRecipe = ({
     recipeImages,
 });
 
-export const getRecipeById = async (id: number): Promise<Recipe | null> => {
-    const recipe = await prisma.recipes.findUnique({
-        where: { id },
-        include: withRecipeRelations,
-    });
+const base = createModel({
+    delegate: prisma.recipes,
+    args: withRecipeRelations,
+    toEntity: toRecipe,
+    createFields: ["name", "description", "duration", "portion"],
+});
 
-    return recipe ? toRecipe(recipe) : null;
-};
-
-export const getRecipes = async (
+const toRecipeSearchWhere = (
     searchParams: RecipeSearch,
-): Promise<Recipe[]> => {
+): Prisma.RecipesWhereInput => {
     const where: Prisma.RecipesWhereInput = {};
 
     if (searchParams.name) {
@@ -116,94 +120,46 @@ export const getRecipes = async (
         };
     }
 
-    const recipes = await prisma.recipes.findMany({
-        where,
-        include: withRecipeRelations,
-    });
-
-    return recipes.map(toRecipe);
+    return where;
 };
 
-export const createRecipe = async (
-    recipe: Pick<Recipe, "name" | "description" | "duration" | "portion">,
-): Promise<Recipe> => {
-    const created = await prisma.recipes.create({
-        data: {
-            name: recipe.name,
-            description: recipe.description,
-            duration: recipe.duration,
-            portion: recipe.portion,
-        },
-        include: withRecipeRelations,
-    });
+const search = (searchParams: RecipeSearch): Promise<Recipe[]> =>
+    base.findMany(toRecipeSearchWhere(searchParams));
 
-    return toRecipe(created);
-};
+const recipePreviewSelect = {
+    name: true,
+    description: true,
+    duration: true,
+    portion: true,
+} satisfies Prisma.RecipesSelect;
 
-export const updateRecipe = async (
-    recipe: Pick<
-        Recipe,
-        "id" | "name" | "description" | "duration" | "portion"
-    >,
-): Promise<Recipe> => {
-    const updated = await prisma.recipes.update({
-        where: { id: recipe.id },
-        data: {
-            name: recipe.name,
-            description: recipe.description,
-            duration: recipe.duration,
-            portion: recipe.portion,
-        },
-        include: withRecipeRelations,
-    });
-
-    return toRecipe(updated);
-};
-
-export const deleteRecipe = async (id: number): Promise<void> => {
-    await prisma.recipes.delete({ where: { id } });
-};
-
-export const getRecipesByTagId = async (
-    tagId: number,
-): Promise<Pick<Recipe, "name" | "description" | "duration" | "portion">[]> => {
+const getByTagId = async (tagId: number): Promise<RecipeFields[]> => {
     const recipeTags = await prisma.recipeTags.findMany({
         where: { tagId },
-        include: {
-            recipe: {
-                select: {
-                    name: true,
-                    description: true,
-                    duration: true,
-                    portion: true,
-                },
-            },
-        },
+        include: { recipe: { select: recipePreviewSelect } },
     });
 
     return recipeTags
-        .filter((rt) => rt.recipe !== null)
-        .map((rt) => rt.recipe!);
+        .filter((recipeTag) => recipeTag.recipe !== null)
+        .map((recipeTag) => recipeTag.recipe!);
 };
 
-export const getRecipesByIngredientId = async (
+const getByIngredientId = async (
     ingredientId: number,
-): Promise<Pick<Recipe, "name" | "description" | "duration" | "portion">[]> => {
+): Promise<RecipeFields[]> => {
     const recipeIngredients = await prisma.recipeIngredients.findMany({
         where: { ingredientId },
-        include: {
-            recipe: {
-                select: {
-                    name: true,
-                    description: true,
-                    duration: true,
-                    portion: true,
-                },
-            },
-        },
+        include: { recipe: { select: recipePreviewSelect } },
     });
 
     return recipeIngredients
-        .filter((ri) => ri.recipe !== null)
-        .map((ri) => ri.recipe!);
+        .filter((recipeIngredient) => recipeIngredient.recipe !== null)
+        .map((recipeIngredient) => recipeIngredient.recipe!);
+};
+
+export const recipeModel = {
+    ...base,
+    search,
+    getByTagId,
+    getByIngredientId,
 };

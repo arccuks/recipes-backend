@@ -120,7 +120,7 @@ model LoginAttempts {
   id          Int      @id @default(autoincrement())
   ip          String?  @db.VarChar(45)
   username    String?  @db.VarChar(255)
-  attemptTime BigInt?
+  attemptTime DateTime @default(now())
   success     Boolean?
 }
 

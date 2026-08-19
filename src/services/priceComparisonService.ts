@@ -1,5 +1,5 @@
 import { Shop } from "../enums/Shop";
-import { getIngredientById } from "../models/ingredientModel";
+import { ingredientModel } from "../models/ingredientModel";
 import {
     findByIngredient,
     replaceForIngredient,
@@ -107,7 +107,7 @@ const buildComparison = (
 export const getPriceComparison = async (
     ingredientId: number,
 ): Promise<PriceComparisonResult | null> => {
-    const ingredient = await getIngredientById(ingredientId);
+    const ingredient = await ingredientModel.getById(ingredientId);
     if (!ingredient) return null;
 
     const cached = await findByIngredient(ingredientId);

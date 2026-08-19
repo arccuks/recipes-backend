@@ -1,11 +1,11 @@
 import prisma from "../config/prisma";
 import type { Prisma } from "../generated/prisma";
-import { Permission } from "./permissionModel";
-import { Role } from "./roleModel";
+import { createModel } from "./base/modelFactory";
+import type { Permission } from "./permissionModel";
+import type { Role } from "./roleModel";
 import {
     toRolesWithUserRoleId,
     userRoleWithPermissionsSelect,
-    type UserRoleWithPermissionsRow,
 } from "./userRoleModel";
 
 export interface User {
@@ -22,12 +22,6 @@ export interface User {
     oauthUserId?: string | null;
 }
 
-const withUserRoles = {
-    userRoles: { select: userRoleWithPermissionsSelect },
-} satisfies Prisma.UsersInclude;
-
-const withoutPassword = { password: true } satisfies Prisma.UsersOmit;
-
 export interface UserCreate {
     username: string;
     passwordHash: string | null;
@@ -38,147 +32,85 @@ export interface UserCreate {
     oauthUserId?: string | null;
 }
 
-const withRoles = ({
-    userRoles,
-    ...user
-}: Omit<User, "roles"> & {
-    userRoles: UserRoleWithPermissionsRow[];
-}): User => ({ ...user, roles: toRolesWithUserRoleId(userRoles) });
+const withRoles = {
+    include: { userRoles: { select: userRoleWithPermissionsSelect } },
+} satisfies Prisma.UsersDefaultArgs;
 
-export const createUser = async (user: UserCreate): Promise<User> => {
-    const created = await prisma.users.create({
-        data: {
-            username: user.username,
-            password: user.passwordHash,
-            name: user.name,
-            surname: user.surname,
-            email: user.email,
-            oauthProvider: user.oauthProvider ?? null,
-            oauthUserId: user.oauthUserId ?? null,
-        },
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
+const withRolesWithoutPassword = {
+    ...withRoles,
+    omit: { password: true },
+} satisfies Prisma.UsersDefaultArgs;
 
-    return withRoles(created);
+type UserRow = Prisma.UsersGetPayload<typeof withRolesWithoutPassword> & {
+    password?: string | null;
 };
 
-export const getUserByUsername = async (
-    username: string,
+const toUser = ({ userRoles, ...user }: UserRow): User => ({
+    ...user,
+    roles: toRolesWithUserRoleId(userRoles),
+});
+
+const base = createModel({
+    delegate: prisma.users,
+    args: withRolesWithoutPassword,
+    toEntity: toUser,
+    createFields: [
+        "username",
+        "password",
+        "name",
+        "surname",
+        "email",
+        "oauthProvider",
+        "oauthUserId",
+    ],
+    updateFields: ["name", "surname", "email", "loginAttempts"],
+});
+
+const findWithPassword = async (
+    where: Prisma.UsersWhereUniqueInput,
 ): Promise<User | null> => {
-    const user = await prisma.users.findUnique({
-        where: { username },
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
+    const user = await prisma.users.findUnique({ where, ...withRoles });
 
-    return user ? withRoles(user) : null;
+    return user ? toUser(user) : null;
 };
 
-export const getUserByUsernameWithPassword = async (
-    username: string,
-): Promise<User | null> => {
-    const user = await prisma.users.findUnique({
-        where: { username },
-        include: withUserRoles,
-    });
+export const userModel = {
+    ...base,
 
-    return user ? withRoles(user) : null;
-};
+    create: ({ passwordHash, ...user }: UserCreate): Promise<User> =>
+        base.create({ ...user, password: passwordHash }),
 
-export const getUserById = async (id: number): Promise<User | null> => {
-    const user = await prisma.users.findUnique({
-        where: { id },
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
+    getByUsername: (username: string): Promise<User | null> =>
+        base.findOne({ username } satisfies Prisma.UsersWhereInput),
 
-    return user ? withRoles(user) : null;
-};
+    getByEmail: (email: string): Promise<User | null> =>
+        base.findOne({ email } satisfies Prisma.UsersWhereInput),
 
-export const getUserByIdWithPassword = async (
-    id: number,
-): Promise<User | null> => {
-    const user = await prisma.users.findUnique({
-        where: { id },
-        include: withUserRoles,
-    });
+    getByOAuthId: (
+        oauthProvider: string,
+        oauthUserId: string,
+    ): Promise<User | null> =>
+        base.findOne({
+            oauthProvider,
+            oauthUserId,
+        } satisfies Prisma.UsersWhereInput),
 
-    return user ? withRoles(user) : null;
-};
+    getByIdWithPassword: (id: number): Promise<User | null> =>
+        findWithPassword({ id }),
 
-export const getUserByEmail = async (email: string): Promise<User | null> => {
-    const user = await prisma.users.findUnique({
-        where: { email },
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
+    getByUsernameWithPassword: (username: string): Promise<User | null> =>
+        findWithPassword({ username }),
 
-    return user ? withRoles(user) : null;
-};
+    setPasswordHash: async (
+        id: number,
+        passwordHash: string,
+    ): Promise<User> => {
+        const user = await prisma.users.update({
+            where: { id },
+            data: { password: passwordHash },
+            ...withRolesWithoutPassword,
+        });
 
-export const getUserByOAuthId = async (
-    oauthProvider: string,
-    oauthUserId: string,
-): Promise<User | null> => {
-    const user = await prisma.users.findFirst({
-        where: { oauthProvider, oauthUserId },
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
-
-    return user ? withRoles(user) : null;
-};
-
-export const getUsers = async (): Promise<User[]> => {
-    const users = await prisma.users.findMany({
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
-
-    return users.map(withRoles);
-};
-
-export const updateUser = async (user: User): Promise<User> => {
-    const updated = await prisma.users.update({
-        where: { id: user.id },
-        data: {
-            name: user.name,
-            surname: user.surname,
-            email: user.email,
-            loginAttempts: user.loginAttempts,
-        },
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
-
-    return withRoles(updated);
-};
-
-export const setUserPasswordHash = async (
-    userId: number,
-    passwordHash: string,
-): Promise<User> => {
-    const updated = await prisma.users.update({
-        where: { id: userId },
-        data: { password: passwordHash },
-        include: withUserRoles,
-        omit: withoutPassword,
-    });
-
-    return withRoles(updated);
-};
-
-export const setUserLoginAttempts = async (
-    userId: number,
-    loginAttempts: number,
-): Promise<void> => {
-    await prisma.users.update({
-        where: { id: userId },
-        data: { loginAttempts },
-    });
-};
-
-export const deleteUser = async (userId: number): Promise<void> => {
-    await prisma.users.delete({ where: { id: userId } });
+        return toUser(user);
+    },
 };

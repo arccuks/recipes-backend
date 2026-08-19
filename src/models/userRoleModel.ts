@@ -1,16 +1,13 @@
 import prisma from "../config/prisma";
-import type { Prisma } from "../generated/prisma";
+import type { Prisma, UserRoles } from "../generated/prisma";
+import { createModel } from "./base/modelFactory";
 import type { Role } from "./roleModel";
 import {
     rolePermissionWithPermissionSelect,
     toPermissionsWithRolePermissionId,
 } from "./rolePermissions";
 
-export interface UserRole {
-    id: number;
-    userId: number;
-    roleId: number;
-}
+export type UserRole = UserRoles;
 
 export interface RoleWithUserRoleId extends Role {
     userRoleId: number;
@@ -47,30 +44,23 @@ export const toRolesWithUserRoleId = (
             ),
         }));
 
-export const createUserRole = async (
-    userRole: Pick<UserRole, "userId" | "roleId">,
-): Promise<void> => {
-    await prisma.userRoles.create({
-        data: {
-            userId: userRole.userId,
-            roleId: userRole.roleId,
-        },
-    });
-};
+const base = createModel({
+    delegate: prisma.userRoles,
+    toEntity: (userRole: UserRole) => userRole,
+    createFields: ["userId", "roleId"],
+});
 
-export const deleteUserRole = async (
-    userRole: Pick<UserRole, "id">,
-): Promise<void> => {
-    await prisma.userRoles.delete({ where: { id: userRole.id } });
-};
-
-export const getUserRolesByUserId = async (
+const getRolesByUserId = async (
     userId: number,
-): Promise<RoleWithUserRoleId[]> => {
-    const userRoles = await prisma.userRoles.findMany({
-        where: { userId },
-        select: userRoleWithPermissionsSelect,
-    });
+): Promise<RoleWithUserRoleId[]> =>
+    toRolesWithUserRoleId(
+        await prisma.userRoles.findMany({
+            where: { userId },
+            select: userRoleWithPermissionsSelect,
+        }),
+    );
 
-    return toRolesWithUserRoleId(userRoles);
+export const userRoleModel = {
+    ...base,
+    getRolesByUserId,
 };

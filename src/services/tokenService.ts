@@ -1,17 +1,7 @@
 import jwt from "jsonwebtoken";
 import { v4 as uuidv4 } from "uuid";
-import { getUserById, User } from "../models/userModel";
-import {
-    claimUserRefreshTokenSlot,
-    createUserRefreshToken,
-    deleteExpiredUserRefreshTokens,
-    deleteUserRefreshToken,
-    deleteUserRefreshTokens,
-    getUserRefreshTokenByHash,
-    getUserRefreshTokenByUserIdAndDeviceId,
-    getUnidentifiedUserRefreshTokenIdsForDevice,
-    updateUserRefreshTokenHashIfUnchanged,
-} from "../models/userRefreshTokenModel";
+import { User, userModel } from "../models/userModel";
+import { userRefreshTokenModel } from "../models/userRefreshTokenModel";
 import { hashRefreshToken } from "./authHelperService";
 import {
     ACCESS_TOKEN_SECRET,
@@ -76,14 +66,17 @@ const capUnidentifiedSessionsForDevice = async (
     deviceInfo: string,
 ): Promise<void> => {
     const mostRecentlyUsedFirst =
-        await getUnidentifiedUserRefreshTokenIdsForDevice(userId, deviceInfo);
+        await userRefreshTokenModel.getUnidentifiedIdsForDevice(
+            userId,
+            deviceInfo,
+        );
     const surplus = mostRecentlyUsedFirst.slice(MAX_REFRESH_TOKENS_PER_DEVICE);
 
     if (surplus.length === 0) {
         return;
     }
 
-    await deleteUserRefreshTokens(surplus);
+    await userRefreshTokenModel.removeMany(surplus);
 };
 
 const refreshTokenExpiry = (): Date =>
@@ -118,14 +111,17 @@ export const generateUserTokens = async (
     const refreshTokenHash = hashRefreshToken(refreshToken);
     const expiresAt = refreshTokenExpiry();
 
-    await deleteExpiredUserRefreshTokens(user.id);
+    await userRefreshTokenModel.removeExpired(user.id);
 
     const ownSlot = deviceId
-        ? await getUserRefreshTokenByUserIdAndDeviceId(user.id, deviceId)
+        ? await userRefreshTokenModel.getByUserIdAndDeviceId(
+              user.id,
+              deviceId,
+          )
         : null;
 
     if (ownSlot) {
-        await claimUserRefreshTokenSlot(
+        await userRefreshTokenModel.claimSlot(
             ownSlot.id,
             refreshTokenHash,
             deviceInfo,
@@ -135,7 +131,7 @@ export const generateUserTokens = async (
         return { token, refreshToken };
     }
 
-    await createUserRefreshToken({
+    await userRefreshTokenModel.create({
         userId: user.id,
         refreshTokenHash,
         deviceId,
@@ -157,18 +153,18 @@ const rotateSession = async (hash: string): Promise<RefreshOutcome> => {
         return { ok: true, ...alreadyRotated };
     }
 
-    const userToken = await getUserRefreshTokenByHash(hash);
+    const userToken = await userRefreshTokenModel.getByHash(hash);
 
     if (!userToken) {
         return { ok: false, reason: "unknown_token" };
     }
 
     if (userToken.expiresAt < new Date()) {
-        await deleteUserRefreshToken(userToken.id);
+        await userRefreshTokenModel.remove(userToken.id);
         return { ok: false, reason: "expired_token" };
     }
 
-    const user = await getUserById(userToken.userId);
+    const user = await userModel.getById(userToken.userId);
 
     if (!user) {
         return { ok: false, reason: "missing_user" };
@@ -179,7 +175,7 @@ const rotateSession = async (hash: string): Promise<RefreshOutcome> => {
         refreshToken: generateRefreshToken(),
     };
 
-    const won = await updateUserRefreshTokenHashIfUnchanged(
+    const won = await userRefreshTokenModel.replaceHashIfUnchanged(
         userToken.id,
         hash,
         hashRefreshToken(nextTokens.refreshToken),

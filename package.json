@@ -14,6 +14,8 @@
         "prisma:studio": "prisma studio",
         "prisma:pull": "prisma db pull",
         "prisma:push": "prisma db push",
+        "prisma:migrate": "prisma migrate deploy",
+        "prisma:migrate:status": "prisma migrate status",
         "db:up": "docker compose up -d",
         "db:down": "docker compose down"
     },

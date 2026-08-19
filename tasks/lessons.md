@@ -1,5 +1,32 @@
 # Lessons
 
+## When asked for an abstraction, build the full-strength version
+
+**Correction (2026-08-19):** Asked to make a framework for `src/models`, I built the factory but kept
+the old surface out of caution — flat `getRoleById`-style exports preserved by destructuring, and a
+hand-written `toCreateData` / `toUpdateData` pair per model. The user came back twice: the names should
+be unified (`roleModel.getById`), and the domain type should be passed in so the rest derives. Both
+were the point of the request; I had delivered the timid half.
+
+**Rule for myself:** "Minimal impact" governs *behaviour*, not *API shape*. When the ask is explicitly
+to build an abstraction, take it to its conclusion in the first pass:
+
+- unify the call vocabulary instead of preserving per-model names; touching nine call sites is cheap
+  and `tsc` proves it complete
+- derive types from the one annotation the model already has (a row mapper) rather than restating them
+  as explicit generics and data mappers
+- keep the old surface only when something outside the repo depends on it, and say so
+- if there is a real reason for the conservative variant, name it and offer the full version — do not
+  silently ship the smaller one
+
+**Also learned, concretely:** `Prisma.Args<D, "create">["data"]` is useless for this — its `XOR` union
+makes `keyof` collapse to `never`, and it cannot be indexed while `D` is still generic. Deriving
+writable fields from the domain type intersected with the row type
+(`Exclude<keyof Entity & NonArrayKeys<Row>, "id">`) is stricter *and* simpler: it rejects typos,
+relation names, `id`, and columns from other tables. Prove a constraint like that with a throwaway
+file of deliberate mistakes and check each one fails to compile — a constraint that silently widens to
+`string` looks identical to one that works until it lets a bad field through.
+
 ## No code comments — code must be self-explanatory
 
 **Correction (2026-08-17):** I added explanatory comments (JSDoc blocks and inline notes) to

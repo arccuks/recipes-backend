@@ -1,13 +1,6 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/authMiddleware";
-import {
-    createTag,
-    deleteTag,
-    getTagById,
-    getTags,
-    Tag,
-    updateTag,
-} from "../models/tagModel";
+import { Tag, tagModel } from "../models/tagModel";
 
 const router = express.Router();
 router.use(authenticateJWT);
@@ -23,7 +16,7 @@ router.post("/create", async (req, res) => {
     }
 
     try {
-        const tag = await createTag(newTag);
+        const tag = await tagModel.create(newTag);
         res.status(201).json(tag);
     } catch (err) {
         console.error(err);
@@ -33,7 +26,7 @@ router.post("/create", async (req, res) => {
 
 // Get a tag by ID
 router.post("/:id", async (req, res) => {
-    const tag = await getTagById(Number(req.params.id));
+    const tag = await tagModel.getById(Number(req.params.id));
 
     if (!tag) {
         return res.status(404).json({ message: "Tag not found" });
@@ -45,7 +38,7 @@ router.post("/:id", async (req, res) => {
 // Get all tags
 router.post("", async (req, res) => {
     try {
-        const tags = await getTags();
+        const tags = await tagModel.getAll();
         res.status(200).json(tags);
     } catch (err) {
         console.error(err);
@@ -58,7 +51,7 @@ router.put("/:id", async (req, res) => {
     const updatedTag = req.body as Tag;
 
     try {
-        const tag = await updateTag(updatedTag);
+        const tag = await tagModel.update(updatedTag);
         res.status(200).json(tag);
     } catch (err) {
         console.error(err);
@@ -71,7 +64,7 @@ router.delete("/:id", async (req, res) => {
     const { id } = req.params;
 
     try {
-        await deleteTag(Number(id));
+        await tagModel.remove(Number(id));
         res.status(200).json({ message: "Tag deleted successfully" });
     } catch (err) {
         console.error(err);

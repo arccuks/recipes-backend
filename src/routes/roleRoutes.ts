@@ -1,16 +1,8 @@
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
-import {
-    createRole,
-    deleteRole,
-    getRoleByCode,
-    getRoleById,
-    getRoles,
-    Role,
-    updateRole,
-} from "../models/roleModel";
-import { getRolePermissionsByRoleId } from "../models/rolePermissions";
+import { Role, roleModel } from "../models/roleModel";
+import { rolePermissionModel } from "../models/rolePermissions";
 
 const router = express.Router();
 router.use(authenticateJWT, authorizeRole(Roles.admin));
@@ -26,7 +18,7 @@ router.post("/create", async (req, res) => {
         return res.status(400).json({ message: "All fields are required" });
     }
 
-    const roleExisting = await getRoleByCode(newRole.code);
+    const roleExisting = await roleModel.getByCode(newRole.code);
 
     if (roleExisting?.id) {
         res.status(400).json({ message: "Role already exists" });
@@ -34,7 +26,7 @@ router.post("/create", async (req, res) => {
     }
 
     try {
-        const role = await createRole(newRole);
+        const role = await roleModel.create(newRole);
         res.status(200).json(role);
     } catch (err) {
         console.log(err);
@@ -43,31 +35,31 @@ router.post("/create", async (req, res) => {
 });
 
 router.post("", async (req, res) => {
-    const roles = await getRoles();
+    const roles = await roleModel.getAll();
     res.status(200).json(roles);
 });
 
 router.post("/:id", async (req, res) => {
     const roleId = Number(req.params.id);
-    const role = await getRoleById(roleId);
+    const role = await roleModel.getById(roleId);
     res.status(200).json(role);
 });
 
 router.put("/:id", async (req, res) => {
-    const role = await updateRole(req.body);
+    const role = await roleModel.update(req.body);
     res.status(200).json(role);
 });
 
 router.delete("/:id", async (req, res) => {
     const roleId = Number(req.params.id);
-    const role = await deleteRole(roleId);
+    const role = await roleModel.remove(roleId);
     res.status(200).json(role);
 });
 
 router.get("/:id/permissions", async (req, res) => {
     const roleId = Number(req.params.id);
     try {
-        const userRoles = await getRolePermissionsByRoleId(roleId);
+        const userRoles = await rolePermissionModel.getPermissionsByRoleId(roleId);
         res.status(200).json(userRoles);
     } catch (err) {
         console.log(err);
