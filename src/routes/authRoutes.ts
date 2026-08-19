@@ -32,13 +32,21 @@ export interface ResponseApp {
 router.post("/login", async (req, res) => {
     const { username, password, deviceId } = req.body;
 
+    const recordAttempt = (success: boolean) =>
+        loginAttemptModel.create({ ip: req.ip, success, username });
+
     const user = await userModel.getByUsernameWithPassword(username);
-    if (!user)
+    if (!user) {
+        await recordAttempt(false);
+
         return res
             .status(401)
             .json({ message: "Nepareizs lietotājsvārds vai parole!" });
+    }
 
     if (isBlocked(user)) {
+        await recordAttempt(false);
+
         return res.status(429).json({
             message:
                 "Pārāk daudz neveiksmīgu mēģinājumu. Lūdzu, mēģiniet vēlreiz vēlāk.",
@@ -47,11 +55,7 @@ router.post("/login", async (req, res) => {
 
     const isPasswordValid = await passwordMatches(password, user.password);
 
-    await loginAttemptModel.create({
-        ip: req.ip,
-        success: isPasswordValid,
-        username,
-    });
+    await recordAttempt(isPasswordValid);
 
     if (!isPasswordValid) {
         await registerFailedLogin(user);
