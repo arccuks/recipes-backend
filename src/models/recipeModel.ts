@@ -2,15 +2,16 @@ import prisma from "../config/prisma";
 import type { Prisma } from "../generated/prisma";
 import { Ingredient } from "./ingredientModel";
 import {
-    getRecipeImagesByRecipeId,
+    recipeImagesInSortOrder,
     RecipeImage,
     RecipeImageInput,
 } from "./recipeImageModel";
 import {
-    getRecipeIngredientsByRecipeId,
+    recipeIngredientsWithIngredient,
     RecipeIngredient,
+    toRecipeIngredients,
 } from "./recipeIngredientModel";
-import { getRecipeTagsByRecipeId, RecipeTag } from "./recipeTagsModel";
+import { recipeTagsWithTag, RecipeTag, toRecipeTags } from "./recipeTagsModel";
 import { Tag } from "./tagModel";
 
 export interface Recipe {
@@ -37,18 +38,35 @@ export interface RecipeSearch {
     tags?: Tag[];
 }
 
+const withRecipeRelations = {
+    recipeIngredients: recipeIngredientsWithIngredient,
+    recipeTags: recipeTagsWithTag,
+    recipeImages: recipeImagesInSortOrder,
+} satisfies Prisma.RecipesInclude;
+
+type RecipeRow = Prisma.RecipesGetPayload<{
+    include: typeof withRecipeRelations;
+}>;
+
+const toRecipe = ({
+    recipeIngredients,
+    recipeTags,
+    recipeImages,
+    ...recipe
+}: RecipeRow): Recipe => ({
+    ...recipe,
+    recipeIngredients: toRecipeIngredients(recipeIngredients),
+    recipeTags: toRecipeTags(recipeTags),
+    recipeImages,
+});
+
 export const getRecipeById = async (id: number): Promise<Recipe | null> => {
-    const recipe = await prisma.recipes.findUnique({ where: { id } });
+    const recipe = await prisma.recipes.findUnique({
+        where: { id },
+        include: withRecipeRelations,
+    });
 
-    if (!recipe) {
-        return null;
-    }
-
-    const recipeIngredients = await getRecipeIngredientsByRecipeId(recipe.id);
-    const recipeTags = await getRecipeTagsByRecipeId(recipe.id);
-    const recipeImages = await getRecipeImagesByRecipeId(recipe.id);
-
-    return { ...recipe, recipeIngredients, recipeTags, recipeImages };
+    return recipe ? toRecipe(recipe) : null;
 };
 
 export const getRecipes = async (
@@ -98,45 +116,28 @@ export const getRecipes = async (
         };
     }
 
-    try {
-        const recipes = await prisma.recipes.findMany({ where });
+    const recipes = await prisma.recipes.findMany({
+        where,
+        include: withRecipeRelations,
+    });
 
-        const recipesExtended = await Promise.all(
-            recipes.map(async (recipe) => {
-                const recipeIngredients = await getRecipeIngredientsByRecipeId(
-                    recipe.id,
-                );
-                const recipeTags = await getRecipeTagsByRecipeId(recipe.id);
-                const recipeImages = await getRecipeImagesByRecipeId(recipe.id);
-                return {
-                    ...recipe,
-                    recipeIngredients,
-                    recipeTags,
-                    recipeImages,
-                };
-            }),
-        );
-
-        return recipesExtended;
-    } catch (error) {
-        console.log(error);
-        return [];
-    }
+    return recipes.map(toRecipe);
 };
 
 export const createRecipe = async (
     recipe: Pick<Recipe, "name" | "description" | "duration" | "portion">,
-): Promise<Recipe | null> => {
-    const createdRecipe = await prisma.recipes.create({
+): Promise<Recipe> => {
+    const created = await prisma.recipes.create({
         data: {
             name: recipe.name,
             description: recipe.description,
             duration: recipe.duration,
             portion: recipe.portion,
         },
+        include: withRecipeRelations,
     });
 
-    return getRecipeById(createdRecipe.id);
+    return toRecipe(created);
 };
 
 export const updateRecipe = async (
@@ -144,8 +145,8 @@ export const updateRecipe = async (
         Recipe,
         "id" | "name" | "description" | "duration" | "portion"
     >,
-): Promise<Recipe | null> => {
-    await prisma.recipes.update({
+): Promise<Recipe> => {
+    const updated = await prisma.recipes.update({
         where: { id: recipe.id },
         data: {
             name: recipe.name,
@@ -153,9 +154,10 @@ export const updateRecipe = async (
             duration: recipe.duration,
             portion: recipe.portion,
         },
+        include: withRecipeRelations,
     });
 
-    return getRecipeById(recipe.id);
+    return toRecipe(updated);
 };
 
 export const deleteRecipe = async (id: number): Promise<void> => {

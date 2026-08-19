@@ -79,3 +79,24 @@ the bcrypt cost factor `10` was written in five files across models, routes and 
   payload. Before designing a new home for logic, check whether anything consumes its output at all.
 - A helper that needs "and" to describe it (omit the password **and** set the OAuth flag) is two
   helpers, and usually one of the two is dead.
+- Do not accept an N+1 as "one extra call" without counting. `withRoles` looked like a single extra
+  query; `log: ["query"]` showed `getUsers` issuing 39 queries for 8 users, because roles were fetched
+  per user and permissions per role. Temporarily adding `log: ["query"]` to the Prisma client and
+  counting between printed markers is cheap, and it turns a guess into a number.
+- Prisma's nested `select`/`include` does not emit one JOIN; it emits one batched
+  `WHERE id IN (...)` query per relation level. That is still the fix - the count becomes constant in
+  the number of rows instead of linear. Do not promise a single SQL statement:
+  `relationLoadStrategy: "join"` is not exposed for the MariaDB provider in Prisma 7.3.0.
+- Reach for `omit` before an enumerated `select` when the goal is "everything except X". An enumerated
+  select silently drops any column added to the schema later; `omit: { password: true }` keeps new
+  columns and states the intent. `include` alone is not equivalent - it selects every scalar, so it
+  would put the password hash back. Check the emitted SQL, not just the returned object, when claiming
+  a column is excluded.
+- `Prisma.<Model>GetPayload<{ include/select: typeof theSelectConst }>` derives a row type that cannot
+  drift from the query. Prefer it to hand-declaring a structural row interface, which is what
+  `shopProductPriceModel` does and what I copied at first.
+- Measure the single-item case separately from the list case. `getRecipeById` was 6 queries before and
+  after; only `getRecipes` improved (126 -> 6 at 25 recipes). Reporting one number for both would have
+  overstated the fix.
+- An inner `catch { return [] }` in a model can make a route's own error handler unreachable. Check
+  whether the caller already handles the failure before adding - or keeping - a swallow.

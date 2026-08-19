@@ -49,11 +49,6 @@ router.post("/create", async (req, res) => {
     try {
         const recipe = await createRecipe(newRecipe);
 
-        if (!recipe) {
-            res.status(400).json({ message: "Error creating recipe" });
-            return;
-        }
-
         newRecipe.recipeIngredients.forEach(
             (recipeIngredient) => (recipeIngredient.recipeId = recipe.id)
         );
@@ -109,53 +104,56 @@ router.put("/:id", async (req, res) => {
             updatedRecipe.id
         );
 
-        updatedRecipe.recipeIngredients.forEach((recipeIngredient) => {
-            const exists = existingRecipeIngredients.find(
-                (eri) => eri.ingredientId === recipeIngredient.ingredientId
-            );
+        await Promise.all(
+            updatedRecipe.recipeIngredients.map((recipeIngredient) => {
+                const exists = existingRecipeIngredients.find(
+                    (eri) => eri.ingredientId === recipeIngredient.ingredientId
+                );
 
-            if (exists) {
-                updateRecipeIngredient({ ...recipeIngredient, id: exists.id });
-            } else {
-                createRecipeIngredient(recipeIngredient);
-            }
-        });
+                return exists
+                    ? updateRecipeIngredient({
+                          ...recipeIngredient,
+                          id: exists.id,
+                      })
+                    : createRecipeIngredient(recipeIngredient);
+            })
+        );
 
-        existingRecipeIngredients.forEach((ei) => {
-            if (
-                !updatedRecipe.recipeIngredients.find(
-                    (iri) => iri.ingredientId === ei.ingredientId
+        await Promise.all(
+            existingRecipeIngredients
+                .filter(
+                    (ei) =>
+                        !updatedRecipe.recipeIngredients.find(
+                            (iri) => iri.ingredientId === ei.ingredientId
+                        )
                 )
-            ) {
-                deleteRecipeIngredient(ei.id);
-            }
-        });
+                .map((ei) => deleteRecipeIngredient(ei.id))
+        );
 
         const existingTags = await getRecipeTagsByRecipeId(updatedRecipe.id);
 
-        updatedRecipe.recipeTags.forEach((rt) => {
-            const exists = existingTags.find((ert) => ert.tagId === rt.tagId);
+        await Promise.all(
+            updatedRecipe.recipeTags
+                .filter(
+                    (rt) => !existingTags.find((ert) => ert.tagId === rt.tagId)
+                )
+                .map(createRecipeTag)
+        );
 
-            if (!exists) {
-                createRecipeTag(rt);
-            }
-        });
-
-        existingTags.forEach((ei) => {
-            if (
-                !updatedRecipe.recipeTags.find((iri) => iri.tagId === ei.tagId)
-            ) {
-                deleteRecipeTag(ei.id);
-            }
-        });
+        await Promise.all(
+            existingTags
+                .filter(
+                    (ei) =>
+                        !updatedRecipe.recipeTags.find(
+                            (iri) => iri.tagId === ei.tagId
+                        )
+                )
+                .map((ei) => deleteRecipeTag(ei.id))
+        );
 
         await syncRecipeImages(updatedRecipe.id, updatedRecipe.recipeImages);
 
         const recipe = await updateRecipe(updatedRecipe);
-
-        if (!recipe) {
-            throw new Error("Recipe not found");
-        }
 
         res.status(200).json(recipe);
     } catch (err) {

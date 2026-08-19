@@ -1,4 +1,5 @@
 import prisma from "../config/prisma";
+import type { Prisma } from "../generated/prisma";
 
 export interface RecipeImage {
     id: number;
@@ -12,12 +13,16 @@ export interface RecipeImageInput {
     imageData?: string;
 }
 
+export const recipeImagesInSortOrder = {
+    orderBy: { sortOrder: "asc" },
+} satisfies Prisma.RecipeImagesFindManyArgs;
+
 export const getRecipeImagesByRecipeId = async (
     recipeId: number,
 ): Promise<RecipeImage[]> => {
     return prisma.recipeImages.findMany({
         where: { recipeId },
-        orderBy: { sortOrder: "asc" },
+        ...recipeImagesInSortOrder,
     });
 };
 

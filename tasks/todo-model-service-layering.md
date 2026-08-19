@@ -260,3 +260,134 @@ role and no `password` key, with the admin still able to log in afterwards.
 - Phase 4d: lifting `UserProfileService` out of `userProfileRoutes.ts` into a service.
 - `recipeModel.getRecipes` still swallows Prisma errors and returns `[]` (line 121) — out of scope here.
 - `userRoutes` still does its own check-then-create on `username`; the unique index is the real guard.
+
+## Phase 5 — roles folded into the user query
+
+`withRoles` was calling `getUserRolesByUserId`, which called `getRolePermissionsByRoleId` once per role.
+Measured with `log: ["query"]` on a temporary Prisma client:
+
+| call | before | after |
+| --- | --- | --- |
+| `getUserById` (1 user, 2 roles, 3 permissions each) | 7 queries | 5 |
+| `getUsers` (8 users) | 39 queries | 5 |
+| `getUsers` (43 users) | ~200 (per-user, per-role) | **5** |
+
+The fix is a nested `select`, shared so the shape is declared once:
+
+- `rolePermissions.ts` — `rolePermissionWithPermissionSelect` plus
+  `toPermissionsWithRolePermissionId`, which `getRolePermissionsByRoleId` now also uses.
+- `userRoleModel.ts` — `userRoleWithPermissionsSelect` nests the above; `toRolesWithUserRoleId` maps a
+  row to the existing `RoleWithUserRoleId` shape. `getUserRolesByUserId` uses both, so `/user/:id/roles`
+  got the same speedup.
+- `userModel.ts` — `columnsWithoutPassword` gained `userRoles: { select: userRoleWithPermissionsSelect }`,
+  and `columnsWithPassword` spreads it plus `password: true`, which is what the two `*WithPassword`
+  reads now use instead of an unselected `findUnique`. `withRoles` became a **synchronous** mapper, so
+  `getUsers` is `users.map(withRoles)` with no `Promise.all`.
+
+Why 5 and not 1: Prisma's default relation strategy issues one query per relation *level*, batched with
+`WHERE ... IN (?,?,…)` across all parent rows — `Users`, `UserRoles`, `Roles`, `RolePermissions`,
+`Permissions`. Constant in the number of users, which is the property that matters. A single JOIN would
+need `relationLoadStrategy: "join"`; it is not exposed for this provider in Prisma 7.3.0 —
+`error TS2322: Type 'string' is not assignable to type 'never'` — so 5 batched queries is the floor here.
+
+Verified: `tsc --noEmit` and `npm run build` clean, harness **44 passed, 0 failed** (unchanged), and the
+probe asserted the returned shape is identical before and after — `roles=2`, `permissions=3`, with
+`userRoleId` and `rolePermissionId` still populated.
+
+## Phase 6 — `include` + `omit` instead of an enumerated `select`
+
+The nested `select` worked but had to list every column it wanted, twice
+(`columnsWithoutPassword` and `columnsWithPassword`). Prisma's `omit` says the intent directly, and
+`UsersOmit` is GA in the generated client at 7.3.0:
+
+```ts
+const withUserRoles = {
+    userRoles: { select: userRoleWithPermissionsSelect },
+} satisfies Prisma.UsersInclude;
+
+const withoutPassword = { password: true } satisfies Prisma.UsersOmit;
+```
+
+- Public reads and all writes: `include: withUserRoles, omit: withoutPassword`.
+- `getUserByUsernameWithPassword` / `getUserByIdWithPassword`: `include: withUserRoles` only.
+
+`include` on its own is **not** a substitute for the public reads — it returns every scalar, so the hash
+comes back. Confirmed against the emitted SQL:
+
+| read | `password` in SQL |
+| --- | --- |
+| `getUserById` (include + omit) | absent |
+| `getUserByIdWithPassword` (include only) | SELECTED |
+| `getUsers` (include + omit) | absent |
+
+Why this is better than the `select` version: the column list is gone, so a new column added to
+`schema.prisma` flows through automatically instead of being silently dropped from every response, and
+the two parallel lists collapse to one include plus one omit.
+
+Verified: `tsc --noEmit` and `npm run build` clean, still 5 queries per read (unchanged), harness
+**44 passed, 0 failed**. Probe also asserted `getUsers` returns 0 rows carrying a `password` key and
+every row carrying a `roles` array. `config/prisma.ts` restored — `git diff` on it is empty.
+
+## Phase 7 — recipeModel: N+1 removed, swallowed error removed
+
+`getRecipes` fanned out three model calls per recipe, each of which cost 1-2 queries, and wrapped the
+whole thing in `catch { console.log(error); return [] }`.
+
+### Measured (query logging, HEAD `f5c9381` in a worktree on port 3012 vs working tree on 3011)
+
+| call | baseline | after |
+| --- | --- | --- |
+| `getRecipeById` | 6 queries | 6 |
+| `getRecipes` (6 recipes) | 31 queries | 6 |
+| `getRecipes` (25 recipes) | 126 queries | **6** |
+
+`getRecipeById` was already 6 and is unchanged — a single recipe was never the problem. The list was,
+and it is now constant.
+
+### Swallowed error — demonstrated, not assumed
+
+The route at `recipeRoutes.ts:84` already had its own `try/catch` returning
+`500 Error retrieving recipes`, which the model's inner catch made unreachable. Sending
+`{ durationMin: "not-a-number" }` to `POST /api/recipe`:
+
+| | baseline | after |
+| --- | --- | --- |
+| malformed search | `200 []` | `500 {"message":"Error retrieving recipes"}` |
+| genuinely empty result | `200 []` | `200 []` |
+
+So a DB failure is no longer indistinguishable from "no recipes", and an actually-empty result still
+returns `200 []`.
+
+### What changed
+
+- `recipeIngredientModel.ts` — `recipeIngredientsWithIngredient` (keeps `orderBy: { ingredientId }`),
+  `RecipeIngredientRow` derived via `Prisma.RecipeIngredientsGetPayload`, and `toRecipeIngredients`
+  which owns the `amount.toNumber()` mapping.
+- `recipeTagsModel.ts` — `recipeTagsWithTag`, `RecipeTagRow`, `toRecipeTags`.
+- `recipeImageModel.ts` — `recipeImagesInSortOrder` (keeps `orderBy: { sortOrder }`).
+- `recipeModel.ts` — `withRecipeRelations` composes the three; `toRecipe` maps one row.
+  `getRecipeById`, `getRecipes`, `createRecipe` and `updateRecipe` are each a single query now
+  (the last two no longer re-read via `getRecipeById`), and both return `Promise<Recipe>`, which
+  made the create route's `if (!recipe)` branch dead — removed.
+
+Row types come from `Prisma.<Model>GetPayload<...>` rather than hand-declared interfaces, so they cannot
+drift from the select. Worth retrofitting to `UserRoleWithPermissionsRow` and
+`RolePermissionWithPermissionRow`, which are still hand-written.
+
+### Unawaited writes in the update route
+
+`recipeRoutes.ts` PUT called `updateRecipeIngredient` / `createRecipeIngredient` /
+`deleteRecipeIngredient` / `createRecipeTag` / `deleteRecipeTag` inside `forEach` without awaiting, then
+read the recipe back. Converted to `await Promise.all(...)` over `filter`/`map`.
+
+**Honest limit on this one:** the 15-check CRUD probe (create with relations, update swapping an
+ingredient and dropping a tag, assert the response and the database agree, read back, list, delete)
+passes on the baseline too. The unawaited writes are a real hazard, but this run produced **no evidence**
+they were actually manifesting. Unlike the N+1 and the swallowed error, that fix is on principle only.
+
+### Verified
+
+`tsc --noEmit` and `npm run build` clean. Recipe CRUD probe **15 passed, 0 failed**; auth harness
+**44 passed, 0 failed** (no regression). Shape checks confirmed `amount` is still a `number`, joined
+`ingredient.name` / `tag.name` still present, and `ingredientId` / `sortOrder` ordering preserved.
+Worktree removed, probes deleted, `config/prisma.ts` restored (`git diff` empty).

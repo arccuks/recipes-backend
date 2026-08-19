@@ -1,4 +1,5 @@
 import prisma from "../config/prisma";
+import type { Prisma } from "../generated/prisma";
 import { Ingredient } from "./ingredientModel";
 
 export interface RecipeIngredient {
@@ -10,23 +11,36 @@ export interface RecipeIngredient {
     ingredient?: Ingredient | null;
 }
 
+export const recipeIngredientsWithIngredient = {
+    orderBy: { ingredientId: "asc" },
+    include: { ingredient: true },
+} satisfies Prisma.RecipeIngredientsFindManyArgs;
+
+export type RecipeIngredientRow = Prisma.RecipeIngredientsGetPayload<{
+    include: { ingredient: true };
+}>;
+
+export const toRecipeIngredients = (
+    rows: RecipeIngredientRow[],
+): RecipeIngredient[] =>
+    rows.map((row) => ({
+        id: row.id,
+        recipeId: row.recipeId,
+        ingredientId: row.ingredientId,
+        amount: row.amount.toNumber(),
+        uom: row.uom,
+        ingredient: row.ingredient,
+    }));
+
 export const getRecipeIngredientsByRecipeId = async (
     recipeId: number,
 ): Promise<RecipeIngredient[]> => {
     const recipeIngredients = await prisma.recipeIngredients.findMany({
         where: { recipeId },
-        orderBy: { ingredientId: "asc" },
-        include: { ingredient: true },
+        ...recipeIngredientsWithIngredient,
     });
 
-    return recipeIngredients.map((ri) => ({
-        id: ri.id,
-        recipeId: ri.recipeId,
-        ingredientId: ri.ingredientId,
-        amount: ri.amount.toNumber(),
-        uom: ri.uom,
-        ingredient: ri.ingredient,
-    }));
+    return toRecipeIngredients(recipeIngredients);
 };
 
 export const getRecipeIngredientById = async (

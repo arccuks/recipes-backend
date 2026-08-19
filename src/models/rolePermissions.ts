@@ -1,4 +1,5 @@
 import prisma from "../config/prisma";
+import type { Prisma } from "../generated/prisma";
 import type { Permission } from "./permissionModel";
 
 export interface RolePermission {
@@ -30,20 +31,35 @@ export const deleteRolePermissions = async (
     });
 };
 
+export const rolePermissionWithPermissionSelect = {
+    id: true,
+    permission: { select: { id: true, name: true, code: true } },
+} satisfies Prisma.RolePermissionsSelect;
+
+export type RolePermissionWithPermissionRow =
+    Prisma.RolePermissionsGetPayload<{
+        select: typeof rolePermissionWithPermissionSelect;
+    }>;
+
+export const toPermissionsWithRolePermissionId = (
+    rolePermissions: RolePermissionWithPermissionRow[],
+): PermissionWithRolePermissionId[] =>
+    rolePermissions
+        .filter((rolePermission) => rolePermission.permission !== null)
+        .map((rolePermission) => ({
+            id: rolePermission.permission!.id,
+            name: rolePermission.permission!.name,
+            code: rolePermission.permission!.code,
+            rolePermissionId: rolePermission.id,
+        }));
+
 export const getRolePermissionsByRoleId = async (
     roleId: number,
 ): Promise<PermissionWithRolePermissionId[]> => {
     const rolePermissions = await prisma.rolePermissions.findMany({
         where: { roleId },
-        include: { permission: true },
+        select: rolePermissionWithPermissionSelect,
     });
 
-    return rolePermissions
-        .filter((rp) => rp.permission !== null)
-        .map((rp) => ({
-            id: rp.permission!.id,
-            name: rp.permission!.name,
-            code: rp.permission!.code,
-            rolePermissionId: rp.id,
-        }));
+    return toPermissionsWithRolePermissionId(rolePermissions);
 };

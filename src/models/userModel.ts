@@ -2,7 +2,11 @@ import prisma from "../config/prisma";
 import type { Prisma } from "../generated/prisma";
 import { Permission } from "./permissionModel";
 import { Role } from "./roleModel";
-import { getUserRolesByUserId } from "./userRoleModel";
+import {
+    toRolesWithUserRoleId,
+    userRoleWithPermissionsSelect,
+    type UserRoleWithPermissionsRow,
+} from "./userRoleModel";
 
 export interface User {
     id: number;
@@ -18,16 +22,11 @@ export interface User {
     oauthUserId?: string | null;
 }
 
-const columnsWithoutPassword = {
-    id: true,
-    name: true,
-    surname: true,
-    username: true,
-    email: true,
-    loginAttempts: true,
-    oauthProvider: true,
-    oauthUserId: true,
-} satisfies Prisma.UsersSelect;
+const withUserRoles = {
+    userRoles: { select: userRoleWithPermissionsSelect },
+} satisfies Prisma.UsersInclude;
+
+const withoutPassword = { password: true } satisfies Prisma.UsersOmit;
 
 export interface UserCreate {
     username: string;
@@ -39,10 +38,12 @@ export interface UserCreate {
     oauthUserId?: string | null;
 }
 
-const withRoles = async (user: User): Promise<User> => ({
-    ...user,
-    roles: await getUserRolesByUserId(user.id),
-});
+const withRoles = ({
+    userRoles,
+    ...user
+}: Omit<User, "roles"> & {
+    userRoles: UserRoleWithPermissionsRow[];
+}): User => ({ ...user, roles: toRolesWithUserRoleId(userRoles) });
 
 export const createUser = async (user: UserCreate): Promise<User> => {
     const created = await prisma.users.create({
@@ -55,7 +56,8 @@ export const createUser = async (user: UserCreate): Promise<User> => {
             oauthProvider: user.oauthProvider ?? null,
             oauthUserId: user.oauthUserId ?? null,
         },
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
     return withRoles(created);
@@ -66,7 +68,8 @@ export const getUserByUsername = async (
 ): Promise<User | null> => {
     const user = await prisma.users.findUnique({
         where: { username },
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
     return user ? withRoles(user) : null;
@@ -75,7 +78,10 @@ export const getUserByUsername = async (
 export const getUserByUsernameWithPassword = async (
     username: string,
 ): Promise<User | null> => {
-    const user = await prisma.users.findUnique({ where: { username } });
+    const user = await prisma.users.findUnique({
+        where: { username },
+        include: withUserRoles,
+    });
 
     return user ? withRoles(user) : null;
 };
@@ -83,7 +89,8 @@ export const getUserByUsernameWithPassword = async (
 export const getUserById = async (id: number): Promise<User | null> => {
     const user = await prisma.users.findUnique({
         where: { id },
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
     return user ? withRoles(user) : null;
@@ -92,7 +99,10 @@ export const getUserById = async (id: number): Promise<User | null> => {
 export const getUserByIdWithPassword = async (
     id: number,
 ): Promise<User | null> => {
-    const user = await prisma.users.findUnique({ where: { id } });
+    const user = await prisma.users.findUnique({
+        where: { id },
+        include: withUserRoles,
+    });
 
     return user ? withRoles(user) : null;
 };
@@ -100,7 +110,8 @@ export const getUserByIdWithPassword = async (
 export const getUserByEmail = async (email: string): Promise<User | null> => {
     const user = await prisma.users.findUnique({
         where: { email },
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
     return user ? withRoles(user) : null;
@@ -112,7 +123,8 @@ export const getUserByOAuthId = async (
 ): Promise<User | null> => {
     const user = await prisma.users.findFirst({
         where: { oauthProvider, oauthUserId },
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
     return user ? withRoles(user) : null;
@@ -120,10 +132,11 @@ export const getUserByOAuthId = async (
 
 export const getUsers = async (): Promise<User[]> => {
     const users = await prisma.users.findMany({
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
-    return Promise.all(users.map(withRoles));
+    return users.map(withRoles);
 };
 
 export const updateUser = async (user: User): Promise<User> => {
@@ -135,7 +148,8 @@ export const updateUser = async (user: User): Promise<User> => {
             email: user.email,
             loginAttempts: user.loginAttempts,
         },
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
     return withRoles(updated);
@@ -148,7 +162,8 @@ export const setUserPasswordHash = async (
     const updated = await prisma.users.update({
         where: { id: userId },
         data: { password: passwordHash },
-        select: columnsWithoutPassword,
+        include: withUserRoles,
+        omit: withoutPassword,
     });
 
     return withRoles(updated);

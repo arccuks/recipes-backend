@@ -1,6 +1,10 @@
 import prisma from "../config/prisma";
+import type { Prisma } from "../generated/prisma";
 import type { Role } from "./roleModel";
-import { getRolePermissionsByRoleId } from "./rolePermissions";
+import {
+    rolePermissionWithPermissionSelect,
+    toPermissionsWithRolePermissionId,
+} from "./rolePermissions";
 
 export interface UserRole {
     id: number;
@@ -11,6 +15,37 @@ export interface UserRole {
 export interface RoleWithUserRoleId extends Role {
     userRoleId: number;
 }
+
+export const userRoleWithPermissionsSelect = {
+    id: true,
+    role: {
+        select: {
+            id: true,
+            name: true,
+            code: true,
+            rolePermissions: { select: rolePermissionWithPermissionSelect },
+        },
+    },
+} satisfies Prisma.UserRolesSelect;
+
+export type UserRoleWithPermissionsRow = Prisma.UserRolesGetPayload<{
+    select: typeof userRoleWithPermissionsSelect;
+}>;
+
+export const toRolesWithUserRoleId = (
+    userRoles: UserRoleWithPermissionsRow[],
+): RoleWithUserRoleId[] =>
+    userRoles
+        .filter((userRole) => userRole.role !== null)
+        .map((userRole) => ({
+            id: userRole.role!.id,
+            name: userRole.role!.name,
+            code: userRole.role!.code,
+            userRoleId: userRole.id,
+            permissions: toPermissionsWithRolePermissionId(
+                userRole.role!.rolePermissions,
+            ),
+        }));
 
 export const createUserRole = async (
     userRole: Pick<UserRole, "userId" | "roleId">,
@@ -34,25 +69,8 @@ export const getUserRolesByUserId = async (
 ): Promise<RoleWithUserRoleId[]> => {
     const userRoles = await prisma.userRoles.findMany({
         where: { userId },
-        include: { role: true },
+        select: userRoleWithPermissionsSelect,
     });
 
-    const rolesWithPermissions = await Promise.all(
-        userRoles
-            .filter((ur) => ur.role !== null)
-            .map(async (ur) => {
-                const permissions = await getRolePermissionsByRoleId(
-                    ur.role!.id,
-                );
-                return {
-                    id: ur.role!.id,
-                    name: ur.role!.name,
-                    code: ur.role!.code,
-                    userRoleId: ur.id,
-                    permissions,
-                };
-            }),
-    );
-
-    return rolesWithPermissions;
+    return toRolesWithUserRoleId(userRoles);
 };
