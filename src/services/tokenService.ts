@@ -89,11 +89,11 @@ export const generateAccessToken = (user: User): string => {
             username: user.username,
             roles: user.roles?.map((role) => role.code),
             permissions: user.roles?.flatMap((role) =>
-                role.permissions?.map((permission) => permission.code)
+                role.permissions?.map((permission) => permission.code),
             ),
         },
         ACCESS_TOKEN_SECRET,
-        { expiresIn: ACCESS_TOKEN_SECRET_EXPIRES_IN }
+        { expiresIn: ACCESS_TOKEN_SECRET_EXPIRES_IN },
     );
 };
 
@@ -114,19 +114,17 @@ export const generateUserTokens = async (
     await userRefreshTokenModel.removeExpired(user.id);
 
     const ownSlot = deviceId
-        ? await userRefreshTokenModel.getByUserIdAndDeviceId(
-              user.id,
-              deviceId,
-          )
+        ? await userRefreshTokenModel.getByUserIdAndDeviceId(user.id, deviceId)
         : null;
 
     if (ownSlot) {
-        await userRefreshTokenModel.claimSlot(
-            ownSlot.id,
+        await userRefreshTokenModel.update({
+            id: ownSlot.id,
             refreshTokenHash,
             deviceInfo,
+            lastUsed: new Date(),
             expiresAt,
-        );
+        });
 
         return { token, refreshToken };
     }
@@ -175,12 +173,12 @@ const rotateSession = async (hash: string): Promise<RefreshOutcome> => {
         refreshToken: generateRefreshToken(),
     };
 
-    const won = await userRefreshTokenModel.replaceHashIfUnchanged(
-        userToken.id,
-        hash,
-        hashRefreshToken(nextTokens.refreshToken),
-        refreshTokenExpiry(),
-    );
+    const won = await userRefreshTokenModel.updateIfHashMatches(hash, {
+        id: userToken.id,
+        refreshTokenHash: hashRefreshToken(nextTokens.refreshToken),
+        lastUsed: new Date(),
+        expiresAt: refreshTokenExpiry(),
+    });
 
     if (!won) {
         const winnerTokens = gracedRotation(hash);

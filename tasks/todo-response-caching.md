@@ -66,15 +66,81 @@ Image files never change once written (`syncRecipeImages` writes new files rathe
 
 - **Cost:** one line. No downside given write-new-file semantics.
 
+## Premise correction (2026-08-19, after review)
+
+The three queries are already cheap. The goal is **not** to avoid DB work — it is to avoid
+the *call and its payload* when nothing changed. That demotes Option C: a server-side cache
+saves a cheap query while the request still crosses the network and still ships the full
+body, so it buys almost nothing here.
+
+What the goal actually needs is a **change signal** the client can check cheaply, plus
+**client-side persistence** so a reload does not discard the data.
+
+### Blocker: no change signal exists yet
+
+`Recipes`, `Tags`, `Ingredients` and all three join tables have **no `updatedAt` or
+`createdAt` column** (prisma/schema.prisma). So:
+
+- `MAX(updatedAt)` is unavailable.
+- `COUNT(*) + MAX(id)` is **not sufficient** — it misses in-place edits (renaming a tag,
+  editing a recipe description, reordering images). This is the tempting wrong answer.
+
+Signal options:
+
+- **S1 — in-memory revision counter per collection**, bumped in the write paths. Zero DB
+  cost, no schema change. Resets on restart/deploy, so clients refetch once per deploy.
+- **S2 — `DataVersions` table** (collection, version), bumped on write. Durable across
+  restarts and multiple processes; one tiny indexed read serves the check. *Recommended.*
+- **S3 — add `updatedAt` to six tables** and use `(COUNT(*), MAX(updatedAt))` as a
+  composite stamp (count catches deletes, timestamp catches edits). Same outcome as S2 for
+  more migration work.
+
+### Client protocol options
+
+- **P1 — one version endpoint.** `POST /api/data-version` returns
+  `{ tags, ingredients, recipes }`. Client refetches only the collections whose number
+  moved. Steady state: **one ~60-byte request replaces all three list calls.** *Recommended.*
+- **P2 — conditional payload per endpoint.** Client sends its known version with each list
+  request; server answers `204` when unchanged. Saves the body but still costs three round
+  trips. Avoid returning a literal `304` to a `POST` — nonstandard, and some clients and
+  proxies mishandle it.
+- **Refinement:** piggyback the version numbers onto the existing login/refresh response, so
+  the common flow adds *zero* extra requests.
+
+**Client persistence is mandatory for this to pay off** — without localStorage/IndexedDB on
+web and Room/DataStore on Android, a reload discards the lists and the version check saves
+nothing on cold start.
+
 ## Suggested sequence
 
 - [ ] Measure first: response time and payload size for the three endpoints against production data, so we optimise the real bottleneck
 - [ ] Confirm whether the frontend uses the `recipes` array on tags/ingredients — if not, do Option D
-- [ ] Option F — `/uploads` cache headers
-- [ ] Option C2 — in-process TTL cache with write invalidation for tag, ingredient, empty-filter recipe list
-- [ ] Option A — frontend cache as a complement, to skip the round trip
+- [x] Option F — `/uploads` cache headers (done)
+- [ ] S2 + P1 — `DataVersions` table, bumped on write, exposed via one `/api/data-version` endpoint
+- [ ] Option A — persistent client cache (localStorage/IndexedDB, Room/DataStore) keyed by those versions
+- [ ] ~~Option C2 — in-process TTL cache~~ — demoted, see premise correction: queries are already cheap
 - [ ] Option E — schedule the POST → GET read migration separately; it unlocks B and ETags
 
 ## Review
 
-(pending — planning only, no implementation yet)
+**Option F implemented** — [src/index.ts](../src/index.ts) now mounts `/uploads` with
+`maxAge: UPLOAD_CACHE_MAX_AGE_MS` (one year) and `immutable: true`.
+
+Safe because upload paths are never reused: `saveFileToFileSystem` names every file
+`image_<timestamp>_<uuid>.<ext>`, and `syncRecipeImages` writes new files and deletes
+removed ones rather than overwriting in place. A given URL therefore always maps to the
+same bytes, which is exactly the contract `immutable` asserts.
+
+Verified against a running server on port 3010:
+
+- `GET /uploads/image_1743356061390.png` → `200`, `Cache-Control: public, max-age=31536000, immutable`
+- Same request with `If-None-Match` → `304 Not Modified`, empty body
+
+`npm run lint` clean. `npx tsc --noEmit` reports only the four pre-existing
+`sharp` namespace errors in `src/services/imageService.ts`, an untouched file.
+
+Effect: browsers stop revalidating recipe images entirely for a year instead of issuing a
+conditional request per image per page view. The `304` path remains for clients that
+ignore `immutable` or send a conditional request anyway.
+
+Remaining items (D, C2, A, E) are still planning-only.

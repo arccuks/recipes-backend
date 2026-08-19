@@ -63,10 +63,10 @@ const base = createModel({
         "oauthProvider",
         "oauthUserId",
     ],
-    updateFields: ["name", "surname", "email", "loginAttempts"],
+    updateFields: ["name", "surname", "email", "loginAttempts", "password"],
 });
 
-const findWithPassword = async (
+const getUniqueBy = async (
     where: Prisma.UsersWhereUniqueInput,
 ): Promise<User | null> => {
     const user = await prisma.users.findUnique({ where, ...withRoles });
@@ -96,21 +96,8 @@ export const userModel = {
         } satisfies Prisma.UsersWhereInput),
 
     getByIdWithPassword: (id: number): Promise<User | null> =>
-        findWithPassword({ id }),
+        getUniqueBy({ id }),
 
     getByUsernameWithPassword: (username: string): Promise<User | null> =>
-        findWithPassword({ username }),
-
-    setPasswordHash: async (
-        id: number,
-        passwordHash: string,
-    ): Promise<User> => {
-        const user = await prisma.users.update({
-            where: { id },
-            data: { password: passwordHash },
-            ...withRolesWithoutPassword,
-        });
-
-        return toUser(user);
-    },
+        getUniqueBy({ username }),
 };

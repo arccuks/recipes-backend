@@ -14,14 +14,10 @@ const base = createModel({
         "deviceInfo",
         "expiresAt",
     ],
-    updateFields: [
-        "userId",
-        "refreshTokenHash",
-        "deviceInfo",
-        "lastUsed",
-        "expiresAt",
-    ],
+    updateFields: ["refreshTokenHash", "deviceInfo", "lastUsed", "expiresAt"],
 });
+
+type UserRefreshTokenUpdate = Parameters<typeof base.update>[0];
 
 export const userRefreshTokenModel = {
     ...base,
@@ -48,7 +44,9 @@ export const userRefreshTokenModel = {
     },
 
     removeMany: async (ids: number[]): Promise<void> => {
-        await prisma.userRefreshTokens.deleteMany({ where: { id: { in: ids } } });
+        await prisma.userRefreshTokens.deleteMany({
+            where: { id: { in: ids } },
+        });
     },
 
     removeByUserIdAndId: async (userId: number, id: number): Promise<void> => {
@@ -61,36 +59,13 @@ export const userRefreshTokenModel = {
         });
     },
 
-    claimSlot: async (
-        id: number,
-        refreshTokenHash: string,
-        deviceInfo: string | null,
-        expiresAt: Date,
-    ): Promise<void> => {
-        await prisma.userRefreshTokens.update({
-            where: { id },
-            data: {
-                refreshTokenHash,
-                deviceInfo,
-                lastUsed: new Date(),
-                expiresAt,
-            },
-        });
-    },
-
-    replaceHashIfUnchanged: async (
-        id: number,
-        supersededHash: string,
-        nextHash: string,
-        expiresAt: Date,
+    updateIfHashMatches: async (
+        expectedHash: string,
+        { id, ...data }: UserRefreshTokenUpdate,
     ): Promise<boolean> => {
         const { count } = await prisma.userRefreshTokens.updateMany({
-            where: { id, refreshTokenHash: supersededHash },
-            data: {
-                refreshTokenHash: nextHash,
-                lastUsed: new Date(),
-                expiresAt,
-            },
+            where: { id, refreshTokenHash: expectedHash },
+            data,
         });
 
         return count === 1;

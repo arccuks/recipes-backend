@@ -76,9 +76,14 @@ app.use(
     }),
 );
 
+const UPLOAD_CACHE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+
 app.use(
     "/uploads",
-    express.static(path.join(import.meta.dirname, "../uploads")),
+    express.static(path.join(import.meta.dirname, "../uploads"), {
+        maxAge: UPLOAD_CACHE_MAX_AGE_MS,
+        immutable: true,
+    }),
 );
 
 app.use("/api/auth", authRoutes);

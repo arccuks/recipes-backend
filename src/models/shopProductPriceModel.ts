@@ -64,7 +64,7 @@ export const findByIngredient = async (
     const rows = await prisma.shopProductPrices.findMany({
         where: { ingredientId },
     });
-    return rows.map((r) => toStored(r as unknown as PrismaRow));
+    return rows.map((r) => toStored(r as PrismaRow));
 };
 
 export const replaceForIngredient = async (
@@ -99,6 +99,6 @@ export const replaceForIngredient = async (
         const rows = await tx.shopProductPrices.findMany({
             where: { ingredientId },
         });
-        return rows.map((r) => toStored(r as unknown as PrismaRow));
+        return rows.map((r) => toStored(r as PrismaRow));
     });
 };

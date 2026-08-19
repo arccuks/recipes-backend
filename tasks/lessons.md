@@ -127,3 +127,28 @@ the bcrypt cost factor `10` was written in five files across models, routes and 
   overstated the fix.
 - An inner `catch { return [] }` in a model can make a route's own error handler unreachable. Check
   whether the caller already handles the failure before adding - or keeping - a swallow.
+- A model method whose name states an intent (`setPasswordHash`) rather than a data operation is a
+  service verb that leaked into the data layer. The factory already has `update`; the reason the
+  hand-rolled prisma call existed was that `password` was left out of `updateFields`. Folding it back
+  in means the omission stops guarding anything - so check every caller of the generic `update` first.
+  `PUT /api/user/update` spread `req.body` straight into it, so widening the whitelist without also
+  picking explicit fields in that route would have let a client overwrite a hash with plaintext.
+- `updateFields` is a mass-assignment whitelist, not just a type hint. Adding a column to it is a
+  security decision, and it is only safe while no route hands the model an unfiltered request body.
+- A model method that stamps its own values is service logic wearing a data-layer name. `claimSlot`
+  hand-rolled `prisma.update` only to add `lastUsed: new Date()`; every column it wrote was already in
+  `updateFields`, so the factory's `update` covered it once the service passed `lastUsed` itself. Test
+  for this: strip the invented values from the method body and ask what is left besides
+  `where: { id }` + `data`.
+- Removing `userId` from `updateFields` was what made the partial `update({ id, ... })` typecheck -
+  `UpdateInput` keeps non-nullable columns required, and `userId` is the only non-nullable writable one.
+  That is not a workaround: a refresh-token row's owner must never be reassignable, so the type error
+  was pointing at a whitelist that was too wide.
+- Keep a hand-written write only when the factory cannot express its *shape*, not when it merely
+  differs in *content*. `updateMany` with a hash predicate returning `count === 1` is a compare-and-swap
+  that `update` (findUnique by id, throws on miss) genuinely cannot do. Even then, have it take the
+  factory's own update input (`Parameters<typeof base.update>[0]`) instead of a bespoke positional list,
+  so it reads as `update` plus a condition and cannot drift from `updateFields`.
+- The user's editor saves over files mid-turn. A model edit was silently reverted on disk between the
+  write and the typecheck (only `tsc` caught it, via "property does not exist"). Re-read or re-verify
+  after editing a file that is open in the IDE; do not trust a printed post-write `cat`.

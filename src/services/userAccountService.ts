@@ -46,7 +46,7 @@ export const setPassword = async (
     userId: number,
     newPassword: string,
 ): Promise<User> =>
-    userModel.setPasswordHash(userId, await hashPassword(newPassword));
+    userModel.update({ id: userId, password: await hashPassword(newPassword) });
 
 export const resetPasswordByUsername = async (
     username: string,

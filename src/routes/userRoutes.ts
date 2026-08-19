@@ -66,9 +66,9 @@ router.post("/:id", async (req, res) => {
 
 // Update user
 router.put("/update", async (req, res) => {
-    const updatedUser = req.body as User;
+    const { id, name, surname, email } = req.body as User;
     try {
-        const user = await userModel.update(updatedUser);
+        const user = await userModel.update({ id, name, surname, email });
         res.status(200).json(user);
     } catch (err) {
         console.log(err);
