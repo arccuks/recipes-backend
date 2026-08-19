@@ -1,10 +1,10 @@
-import sharp from "sharp";
+import sharp, { type ResizeOptions } from "sharp";
 
 /**
  * Compresses an image buffer based on MIME type.
  * Applies resizing and quality reduction.
  */
-export interface ICompressImageBufferProps extends sharp.ResizeOptions {
+export interface ICompressImageBufferProps extends ResizeOptions {
     buffer: Buffer;
     mimeType: string;
     quality?: number;
