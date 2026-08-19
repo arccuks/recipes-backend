@@ -1,18 +1,19 @@
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
-import bcrypt from "bcryptjs";
 import {
-    createUser,
     deleteUser,
     getUserById,
     getUserByUsername,
     getUsers,
     updateUser,
-    updateUserPassword,
     User,
 } from "../models/userModel";
 import { getUserRolesByUserId } from "../models/userRoleModel";
+import {
+    registerUser,
+    setPassword,
+} from "../services/userAccountService";
 
 const router = express.Router();
 router.use(authenticateJWT, authorizeRole(Roles.admin));
@@ -38,7 +39,13 @@ router.post("/create", async (req, res) => {
     }
 
     try {
-        const user = await createUser(newUser);
+        const user = await registerUser({
+            username: newUser.username,
+            password: newUser.password,
+            name: newUser.name,
+            surname: newUser.surname,
+            email: newUser.email,
+        });
         res.status(200).json(user);
     } catch (err) {
         console.log(err);
@@ -104,8 +111,7 @@ router.put("/:id/password", async (req, res) => {
             return res.status(404).json({ message: "User not found" });
         }
 
-        const hashedPassword = await bcrypt.hash(password, 10);
-        await updateUserPassword(userId, hashedPassword);
+        await setPassword(userId, password);
         res.status(200).json({ message: "Password changed successfully" });
     } catch (err) {
         console.log(err);

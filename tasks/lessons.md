@@ -45,3 +45,37 @@ were wrong until a real end-to-end run corrected them, and one bug in my own fix
 - Assert on the specific branch, not just the status code. My first expiry test seeded a hash with no
   matching plaintext, so it exercised `unknown_token` while claiming to prove `expired_token`. Logging the
   rejection reason and asserting on it is what surfaced this.
+
+## Layer boundaries: a model does data access, nothing else
+
+**Correction (2026-08-19):** The user asked me to check `src/models` for logic belonging in a service,
+pointing at `bcrypt.hash` inside `userModel.createUser`. Correct — and the same misplacement had spread:
+the bcrypt cost factor `10` was written in five files across models, routes and a service, and
+`loginAttemptModel.checkBlocked` held the lockout threshold while `authHelperService` queried
+`prisma.loginAttempts` directly in the opposite direction.
+
+**Rules for myself:**
+
+- A model may build a query, call Prisma, map a row to a domain type, and own a transaction boundary.
+  It may not run crypto, decide policy, or shape a response. A service must not import `config/prisma`.
+  Check both directions - a service reaching into Prisma is the same defect mirrored.
+- When one function takes a plaintext and its sibling takes a hash, that asymmetry is the bug, not a
+  detail. Grep the primitive (`bcrypt`, `jwt.sign`, `crypto.createHash`) across `src/` before believing
+  a single call site is the whole problem.
+- Misplaced logic hides defects, because nobody reviews it where it does not belong. Both bugs I found
+  this time were inside misplaced code: a swallowed error in `resetUserPassword` that made
+  `/auth/reset` answer `201` for an unknown username, and a fire-and-forget `incUserLoginAttempt` whose
+  un-awaited write meant the lockout **never engaged** - three failed logins each re-read a counter the
+  previous write had not committed. Reading the code did not show that; running it did.
+- Do not `git stash` to get a baseline when the working tree is being edited concurrently (files here
+  changed on disk twice mid-session). Use `git worktree add <tmp> HEAD` with junctions for
+  `node_modules` and `src/generated/prisma`, run the old server on a second port, and point the same
+  script at both. Nothing in the user's tree is touched.
+- Prefer deleting a misplaced concern to relocating it. When the user objected to `omitPassword` living
+  in `userModel`, the reflex answer was "move it to a serializer service". The better answer was that
+  neither half needed to exist: stripping a column is a Prisma `select` (data access, so it stays in the
+  model, and the field becomes a compile error rather than a runtime `delete`), and the derived
+  `isOAuth` flag had no reader anywhere and duplicated `oauthProvider`, which already ships in the same
+  payload. Before designing a new home for logic, check whether anything consumes its output at all.
+- A helper that needs "and" to describe it (omit the password **and** set the OAuth flag) is two
+  helpers, and usually one of the two is dead.

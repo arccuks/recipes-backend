@@ -1,4 +1,3 @@
-import bcrypt from "bcryptjs";
 import express from "express";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
@@ -6,9 +5,6 @@ import { createLoginAttempt } from "../models/loginAttemptModel";
 import {
     getUserByUsername,
     getUserByUsernameWithPassword,
-    incUserLoginAttempt,
-    resetUserLoginAttempt,
-    resetUserPassword,
 } from "../models/userModel";
 import {
     deleteUserRefreshToken,
@@ -17,14 +13,19 @@ import {
 import {
     extractDeviceInfo,
     hashRefreshToken,
-    isBlocked,
     readDeviceId,
-    unblockUser,
 } from "../services/authHelperService";
+import {
+    clearLoginAttempts,
+    isBlocked,
+    registerFailedLogin,
+} from "../services/loginPolicyService";
+import { passwordMatches } from "../services/passwordService";
 import {
     generateUserTokens,
     refreshUserTokens,
 } from "../services/tokenService";
+import { resetPasswordByUsername } from "../services/userAccountService";
 
 const SESSION_ENDED_MESSAGE = "Lietotāja sessija beigusies";
 
@@ -50,7 +51,7 @@ router.post("/login", async (req, res) => {
         });
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password || "");
+    const isPasswordValid = await passwordMatches(password, user.password);
 
     await createLoginAttempt({
         ip: req.ip,
@@ -60,14 +61,14 @@ router.post("/login", async (req, res) => {
     });
 
     if (!isPasswordValid) {
-        incUserLoginAttempt(user);
+        await registerFailedLogin(user);
 
         return res
             .status(401)
             .json({ message: "Nepareizs lietotājsvārds vai parole!" });
     }
 
-    resetUserLoginAttempt(user);
+    await clearLoginAttempts(user);
 
     const { token, refreshToken } = await generateUserTokens(
         user,
@@ -85,12 +86,25 @@ router.post(
     async (req, res) => {
         const { username, password } = req.body;
 
+        if (!username || !password) {
+            return res
+                .status(400)
+                .json({ message: "Username and password are required" });
+        }
+
         try {
-            await resetUserPassword(username, password);
+            const user = await resetPasswordByUsername(username, password);
+
+            if (!user) {
+                return res
+                    .status(404)
+                    .json({ message: "Lietotājs nav atrasts" });
+            }
+
             res.status(201).json({ message: "Success resetting user" });
         } catch (err) {
             console.log(err);
-            res.status(500).json({ message: "Error creating user" });
+            res.status(500).json({ message: "Error resetting password" });
         }
     }
 );
@@ -109,7 +123,7 @@ router.post(
                 return;
             }
 
-            unblockUser(user);
+            await clearLoginAttempts(user);
 
             res.status(200).json({ message: "Lietotājs atbloķēts" });
         } catch (err) {

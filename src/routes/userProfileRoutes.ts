@@ -1,7 +1,8 @@
 import express from 'express';
-import bcrypt from 'bcryptjs';
-import { getUserById, getUserByIdWithPassword, updateUser, updateUserPassword, User } from '../models/userModel';
+import { getUserById, getUserByIdWithPassword, updateUser, User } from '../models/userModel';
 import { authenticateJWT, AuthRequest } from '../middleware/authMiddleware';
+import { passwordMatches } from '../services/passwordService';
+import { setPassword } from '../services/userAccountService';
 
 // Types - Interface Segregation Principle
 interface UserProfileResponse {
@@ -33,8 +34,6 @@ const ERROR_MESSAGES = {
     INVALID_CURRENT_PASSWORD: 'Current password is incorrect',
     PASSWORD_MISMATCH: 'New password and confirmation do not match',
     VALIDATION_ERROR: 'Validation error',
-    UPDATE_FAILED: 'Failed to update profile',
-    PASSWORD_UPDATE_FAILED: 'Failed to update password',
     OAUTH_PASSWORD_CHANGE: 'OAuth users cannot change password',
 } as const;
 
@@ -113,7 +112,7 @@ class UserProfileService {
             return false;
         }
 
-        return await bcrypt.compare(currentPassword, user.password || "");
+        return await passwordMatches(currentPassword, user.password);
     }
 
     /**
@@ -133,12 +132,7 @@ class UserProfileService {
             email: updates.email !== undefined ? updates.email.trim() : user.email,
         };
 
-        const result = await updateUser(updatedUser);
-        if (!result) {
-            throw new Error(ERROR_MESSAGES.UPDATE_FAILED);
-        }
-
-        return result;
+        return updateUser(updatedUser);
     }
 
     /**
@@ -161,14 +155,7 @@ class UserProfileService {
             throw new Error(ERROR_MESSAGES.INVALID_CURRENT_PASSWORD);
         }
 
-        // Hash new password
-        const hashedNewPassword = await bcrypt.hash(passwordData.newPassword, 10);
-
-        // Update password in database
-        const result = await updateUserPassword(userId, hashedNewPassword);
-        if (!result) {
-            throw new Error(ERROR_MESSAGES.PASSWORD_UPDATE_FAILED);
-        }
+        await setPassword(userId, passwordData.newPassword);
     }
 }
 
@@ -248,13 +235,6 @@ router.put('/', authenticateJWT, async (req: AuthRequest, res) => {
             if (error.message === ERROR_MESSAGES.USER_NOT_FOUND) {
                 return res.status(404).json({
                     error: 'not_found',
-                    message: error.message
-                });
-            }
-
-            if (error.message === ERROR_MESSAGES.UPDATE_FAILED) {
-                return res.status(400).json({
-                    error: 'update_failed',
                     message: error.message
                 });
             }

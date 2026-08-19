@@ -64,3 +64,10 @@ export const MAX_REFRESH_TOKENS_PER_DEVICE: number = parseInt(
 );
 
 export const REFRESH_TOKEN_ROTATION_GRACE_MS = 30_000;
+
+export const PASSWORD_HASH_ROUNDS = 10;
+
+export const MAX_LOGIN_ATTEMPTS: number = parseInt(
+    process.env.LOGIN_REATTEMPT_COUNT || "3",
+    10,
+);

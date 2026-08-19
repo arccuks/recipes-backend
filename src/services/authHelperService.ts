@@ -1,54 +1,9 @@
-import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { IncomingHttpHeaders } from "http";
 import { UAParser } from "ua-parser-js";
-import prisma from "../config/prisma";
-import { updateUser, User } from "../models/userModel";
-
-const MAX_ATTEMPTS = parseInt(process.env.LOGIN_REATTEMPT_COUNT || "3");
-
-export const isBlocked = (user: User): boolean => {
-    return checkBlockedUser(user, MAX_ATTEMPTS);
-};
-
-export const checkBlockedByIp = async (
-    ip: string,
-    timeoutSeconds: number,
-    maxAttempts: number,
-): Promise<boolean> => {
-    const sinceTime = Date.now() - timeoutSeconds * 1000;
-
-    const count = await prisma.loginAttempts.count({
-        where: {
-            attemptTime: { gt: sinceTime },
-            success: false,
-            ip: ip,
-        },
-    });
-
-    return count >= maxAttempts;
-};
-
-export const unblockUser = async (user: User) => {
-    user.loginAttempts = 0;
-    await updateUser(user);
-};
-
-export const checkBlockedUser = (user: User, maxAttempts: number): boolean => {
-    return (user.loginAttempts || 0) >= maxAttempts;
-};
-
-export const hashToken = async (token: string) => {
-    return await bcrypt.hash(token, 10);
-};
-
 
 export const hashRefreshToken = (token: string): string => {
     return crypto.createHash("sha256").update(token).digest("hex");
-};
-
-export const verifyTokenHash = async (token: string, hash: string) => {
-    return await bcrypt.compare(token, hash);
 };
 
 const UUID_PATTERN =

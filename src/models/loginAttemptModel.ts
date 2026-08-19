@@ -65,22 +65,3 @@ export const updateLoginAttempt = async (
 export const deleteLoginAttempt = async (id: number): Promise<void> => {
     await prisma.loginAttempts.delete({ where: { id } });
 };
-
-export const checkBlocked = async (
-    ip: string,
-    username: string,
-    timeoutSeconds: number,
-    maxAttempts: number,
-): Promise<boolean> => {
-    const sinceTime = Date.now() - timeoutSeconds * 1000;
-
-    const count = await prisma.loginAttempts.count({
-        where: {
-            attemptTime: { gt: sinceTime },
-            success: false,
-            OR: [{ ip: ip }, { username: username }],
-        },
-    });
-
-    return count >= maxAttempts;
-};

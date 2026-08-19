@@ -134,4 +134,129 @@ Prisma error and returns `[]` (line 121), so a DB failure is indistinguishable f
 
 ## Review
 
-(pending)
+Phases 1-3 done. Phase 4 not started. Net `-174 / +75` lines across 8 files, plus 3 new services.
+
+### What moved
+
+- New `services/passwordService.ts` — `hashPassword`, `passwordMatches`. The only file in `src/` that
+  imports bcrypt. `passwordMatches` returns `false` for an absent plaintext or a `null` hash instead of
+  the old `bcrypt.compare(password, user.password || "")` trick.
+- New `services/userAccountService.ts` — `registerUser`, `registerOAuthUser`, `setPassword`,
+  `resetPasswordByUsername`.
+- New `services/loginPolicyService.ts` — `isBlocked`, `registerFailedLogin`, `clearLoginAttempts`.
+- `configService.ts` — `PASSWORD_HASH_ROUNDS`, `MAX_LOGIN_ATTEMPTS`.
+- `userModel.ts` — `createUserBase` + `createUser` + `createOAuthUser` collapsed into one
+  `createUser(UserCreate)` that stores the `passwordHash` it is handed; OAuth accounts store `null`
+  rather than `""`. `updateUserPassword` + `resetUserPassword` -> `setUserPasswordHash`.
+  `incUserLoginAttempt` + `resetUserLoginAttempt` + `updateUserLoginAttempt` -> `setUserLoginAttempts`.
+- Deleted: `loginAttemptModel.checkBlocked`, `authHelperService.checkBlockedByIp` / `hashToken` /
+  `verifyTokenHash` / `unblockUser` / `checkBlockedUser`.
+
+### Verified
+
+Both servers run against the LOCAL docker DB, confirmed by the `Database: LOCAL (.env.local)` banner.
+Baseline was HEAD `7d01691` in a throwaway `git worktree` on port 3012 (working tree never stashed,
+since it was being edited concurrently); new code on 3011. Same script, `verify-password-refactor.ts`.
+
+- `tsc --noEmit` clean, `npm run build` clean.
+- `grep -rn bcrypt src/` -> `passwordService.ts` only. `grep -rl config/prisma src/` -> `src/models/` only.
+- New code: **27 passed, 0 failed**. Baseline: **21 passed, 6 failed**. The 21 shared passes are the
+  no-regression evidence; the 6 are the behaviour this refactor changed:
+
+| check | baseline | now |
+| --- | --- | --- |
+| `loginAttempts` persisted when the 401 returns | `0` | `1` |
+| 4th login after 3 failures | **`200` — lockout never engaged** | `429` |
+| `/auth/reset` unknown username | `201 Success resetting user` | `404` |
+| `/auth/reset` with no password | `201` | `400` |
+| `/auth/login` with no password field | `500` | `401` |
+
+The lockout result is the one worth calling out: because `incUserLoginAttempt` was fire-and-forget,
+three sequential failed logins each re-read a counter the previous write had not yet committed, so the
+stored count never reached `MAX_LOGIN_ATTEMPTS` and brute-force protection did not engage. Awaiting the
+write in `registerFailedLogin` is what fixes it. This was a security defect, not a style problem.
+
+### Phase 4a — `omitPassword` removed rather than relocated
+
+The user pushed back that `omitPassword` was still service-shaped logic in the model, and that it did two
+unrelated jobs: strip `password`, and derive `isOAuth`. Both are gone; neither needed a new service.
+
+- **Stripping the hash** became a Prisma column selection. `columnsWithoutPassword` is passed as `select`
+  to `createUser` and to the five public reads, so the hash is never fetched in the first place. Choosing
+  which columns to read *is* data access, so this belongs in the model — and it is a stronger guarantee
+  than the old `delete userCopy.password`: the selected row has no `password` property at all, so
+  touching it is a compile error, proved with a throwaway probe:
+  `error TS2339: Property 'password' does not exist on type '{ id: number; username: string | null; ... }'`.
+  The two `*WithPassword` reads keep the full row and are now the only functions that read the column.
+- **`isOAuth` was deleted, not moved.** It had zero readers anywhere in the repo, and
+  `ANDROID_CLIENT_GUIDE.md` models `oauthProvider: String?` in its user DTOs without mentioning
+  `isOAuth`. It was a derived duplicate of `oauthProvider`, which still ships in every payload, so the
+  cheapest correct home for the derivation is the client that actually wants it.
+- Removed the two `// Returns password - only use for ...` comments; the function names carry that.
+
+`userModel.ts` is now 201 lines against 245 originally (`-110/+66` on the file), with no crypto, no
+response shaping, and no `delete`.
+
+Re-verified after this change: `tsc --noEmit` and `npm run build` clean, harness **32 passed, 0 failed**
+(five new checks: no `password` key on single-user, list-user or `/profile` responses; `oauthProvider`
+retained on both). The harness logs `isOAuth in payload: false`, which is the one intentional wire change.
+
+### Phase 4b — role loading collapsed to one call site
+
+The six-times-repeated `const roles = await getUserRolesByUserId(user.id); return { ...user, roles };`
+is now one helper, and `createUser` no longer asserts `roles: []`:
+
+```ts
+const withRoles = async (user: User): Promise<User> => ({
+    ...user,
+    roles: await getUserRolesByUserId(user.id),
+});
+```
+
+Every read is `return user ? withRoles(user) : null;`, `getUsers` is
+`return Promise.all(users.map(withRoles));`, and `createUser` is `return withRoles(created);` — so a
+created user gets its roles loaded from the database like every other path instead of being hard-coded
+empty. No generics needed: `password` is optional on `User`, so both the selected row and the full row
+satisfy the parameter, which is why the same helper serves the public reads and the two
+`*WithPassword` reads.
+
+`getUserRolesByUserId` now has exactly one call site in the file. `userModel.ts` is 165 lines against
+245 originally (`-147/+67`).
+
+Re-verified: `tsc --noEmit` and `npm run build` clean, harness **37 passed, 0 failed**. Five new checks
+assert roles are loaded rather than assumed — a user holding `ADMIN` comes back with that role and its
+`permissions` array, a role-less user gets `[]` rather than a missing key, every row of the list
+response has a `roles` array, and the create response carries one too.
+
+### Phase 4c — write paths stopped re-reading their own row
+
+`updateUser` and `setUserPasswordHash` both wrote and then called `getUserById` to fetch the row back:
+two `users` queries per call. `prisma.update` already returns the updated row, so both now pass
+`select: columnsWithoutPassword` and hand the result to `withRoles`. Every function in the file now
+issues exactly one `users` query.
+
+Because `prisma.update` throws `P2025` for a missing row rather than returning null, both signatures
+tightened to `Promise<User>`, which exposed three pieces of dead code that had never been reachable —
+the old `getUserById` after a successful update always found the row:
+
+- `if (!result) throw UPDATE_FAILED` in `UserProfileService.updateUserProfile`, and its
+  `update_failed` -> 400 branch in the route catch.
+- `if (!result) throw PASSWORD_UPDATE_FAILED` in `UserProfileService.changeUserPassword`.
+- The `UPDATE_FAILED` and `PASSWORD_UPDATE_FAILED` entries in `ERROR_MESSAGES`.
+
+`updateUserProfile` is now `return updateUser(updatedUser);`.
+
+Still one extra query per call for roles: `withRoles` calls `getUserRolesByUserId`, which itself calls
+`getRolePermissionsByRoleId` per role. Folding that into the `select` as a nested include would need
+`userRoleModel` and `rolePermissions` reworked too, so it stays as it is.
+
+Re-verified: `tsc --noEmit` and `npm run build` clean, harness **44 passed, 0 failed**. The update paths
+had no coverage before this change, so seven checks were added: `PUT /profile` returns and persists the
+new values without clobbering `loginAttempts`, and `PUT /user/update` returns the row with its `ADMIN`
+role and no `password` key, with the admin still able to log in afterwards.
+
+### Not done
+
+- Phase 4d: lifting `UserProfileService` out of `userProfileRoutes.ts` into a service.
+- `recipeModel.getRecipes` still swallows Prisma errors and returns `[]` (line 121) — out of scope here.
+- `userRoutes` still does its own check-then-create on `username`; the unique index is the real guard.

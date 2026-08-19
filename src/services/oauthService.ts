@@ -2,13 +2,13 @@ import axios, { AxiosError } from "axios";
 import crypto from "crypto";
 import express from "express";
 import {
-    createOAuthUser,
     getUserByEmail,
     getUserByOAuthId,
     getUserByUsername,
     User,
 } from "../models/userModel";
 import { oauthConfig } from "./configService";
+import { registerOAuthUser } from "./userAccountService";
 import {
     OAUTH_CODE_TTL_MS,
     OAUTH_DISCOVERY_CACHE_TTL_MS,
@@ -206,7 +206,7 @@ export const processOAuthUser = async (
         return { localUser, isNewUser: false };
     }
 
-    const newUser = await createOAuthUser({
+    const newUser = await registerOAuthUser({
         username: oauthUser.username || oauthUser.email,
         email: oauthUser.email,
         name: oauthUser.name || "",
@@ -214,10 +214,6 @@ export const processOAuthUser = async (
         oauthProvider: OAuthProvider.NEXTBYTE,
         oauthUserId,
     });
-
-    if (!newUser) {
-        throw new Error("Failed to create OAuth user");
-    }
 
     return { localUser: newUser, isNewUser: true };
 };
