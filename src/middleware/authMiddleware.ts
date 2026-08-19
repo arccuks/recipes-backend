@@ -2,8 +2,14 @@ import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { ACCESS_TOKEN_SECRET } from "../services/configService";
 
+export interface AuthUser {
+    userId: number;
+    username: string;
+    roles: string[];
+}
+
 export interface AuthRequest extends Request {
-    user?: any;
+    user?: AuthUser;
 }
 
 export const authenticateJWT = (
@@ -19,11 +25,7 @@ export const authenticateJWT = (
     jwt.verify(token, ACCESS_TOKEN_SECRET, (err, decoded) => {
         if (err) return res.status(403).json({ message: "Invalid token" });
 
-        req.user = decoded as {
-            userId: number;
-            username: string;
-            roles: string[];
-        };
+        req.user = decoded as AuthUser;
         next();
     });
 };

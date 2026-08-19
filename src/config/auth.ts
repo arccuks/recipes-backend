@@ -1,5 +1,7 @@
 import { sign } from "jsonwebtoken";
-require("dotenv").config();
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const SECRET_KEY = process.env.SECRET_KEY || "your_secret_key";
 const REFRESH_SECRET = process.env.REFRESH_SECRET || "your_refresh_secret";
