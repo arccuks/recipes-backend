@@ -391,3 +391,41 @@ they were actually manifesting. Unlike the N+1 and the swallowed error, that fix
 **44 passed, 0 failed** (no regression). Shape checks confirmed `amount` is still a `number`, joined
 `ingredient.name` / `tag.name` still present, and `ingredientId` / `sortOrder` ordering preserved.
 Worktree removed, probes deleted, `config/prisma.ts` restored (`git diff` empty).
+
+## Phase 8 — roleModel: same N+1, plus an inconsistent read
+
+`getRoles` called `getRolePermissionsByRoleId` per role. `getRoleById` did the same for one role, and
+`getRoleByCode` attached **no permissions at all** — three reads of the same `Role` type, three different
+shapes.
+
+### Measured (HEAD `f5c9381` worktree on 3012 vs working tree on 3011, 10 roles x 4 permissions)
+
+| call | baseline | after |
+| --- | --- | --- |
+| `getRoleById` | 3 queries | 3 |
+| `getRoles` (10 roles) | 25 queries | **3** |
+| `getRoleByCode` | 1 query, `permissions: undefined` | 3 queries, `permissions: [4]` |
+
+`getRoleByCode` is the one place this costs more rather than less: 1 -> 3 queries, in exchange for a
+`Role` that always carries `permissions`. Both callers only read `role.id` — the duplicate-code check in
+`roleRoutes.ts:29` and `assignDefaultRole` — and both are cold paths (`assignDefaultRole` runs only
+`if (isNewUser)` in the OAuth callback, role creation is admin-only), so the consistency is worth it.
+Flagging it because it is a deliberate regression on two paths, not an oversight.
+
+### What changed
+
+- `roleModel.ts` — `withPermissions` reuses `rolePermissionWithPermissionSelect` from Phase 5;
+  `RoleRow` via `Prisma.RolesGetPayload`; `toRole` maps one row. All five reads/writes
+  (`getRoleById`, `getRoleByCode`, `getRoles`, `createRole`, `updateRole`) are a single query and every
+  one returns permissions. `createRole` and `updateRole` no longer return a bare Prisma row.
+- Retrofitted the two hand-written row interfaces to derived types, as flagged in Phase 7:
+  `RolePermissionWithPermissionRow` and `UserRoleWithPermissionsRow` are now
+  `Prisma.<Model>GetPayload<{ select: typeof theSelect }>`. Nothing in `src/models` hand-declares a row
+  shape any more.
+
+### Verified
+
+`tsc --noEmit` and `npm run build` clean. New role-routes probe: **9 passed, 0 failed** on the working
+tree; the same probe on the baseline gives **7 passed, 2 failed**, the two failures being
+`createRole` and `updateRole` responses having no `permissions` field. The duplicate-code check passes on
+both, so `getRoleByCode`'s existence use is unaffected. Auth harness **44 passed, 0 failed**.
