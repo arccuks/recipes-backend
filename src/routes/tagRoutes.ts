@@ -51,7 +51,10 @@ router.put("/:id", async (req, res) => {
     const updatedTag = req.body as Tag;
 
     try {
-        const tag = await tagModel.update(updatedTag);
+        const tag = await tagModel.update({
+            ...updatedTag,
+            id: Number(req.params.id),
+        });
         res.status(200).json(tag);
     } catch (err) {
         console.error(err);

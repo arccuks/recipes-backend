@@ -83,7 +83,10 @@ router.post("", async (req, res) => {
 
 // Update a recipe
 router.put("/:id", async (req, res) => {
-    const updatedRecipe = req.body as RecipeInput;
+    const updatedRecipe = {
+        ...req.body,
+        id: Number(req.params.id),
+    } as RecipeInput;
 
     if (exceedsRecipeImageLimit(updatedRecipe.recipeImages)) {
         return res.status(400).json({ message: tooManyImagesMessage });

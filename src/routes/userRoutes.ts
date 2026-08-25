@@ -65,8 +65,9 @@ router.post("/:id", async (req, res) => {
 });
 
 // Update user
-router.put("/update", async (req, res) => {
-    const { id, name, surname, email } = req.body as User;
+router.put("/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    const { name, surname, email } = req.body as User;
     try {
         const user = await userModel.update({ id, name, surname, email });
         res.status(200).json(user);

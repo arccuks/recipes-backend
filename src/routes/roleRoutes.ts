@@ -46,7 +46,10 @@ router.post("/:id", async (req, res) => {
 });
 
 router.put("/:id", async (req, res) => {
-    const role = await roleModel.update(req.body);
+    const role = await roleModel.update({
+        ...req.body,
+        id: Number(req.params.id),
+    });
     res.status(200).json(role);
 });
 

@@ -51,7 +51,10 @@ router.put("/:id", async (req, res) => {
     const updatedIngredient = req.body as Ingredient;
 
     try {
-        const ingredient = await ingredientModel.update(updatedIngredient);
+        const ingredient = await ingredientModel.update({
+            ...updatedIngredient,
+            id: Number(req.params.id),
+        });
         res.status(200).json(ingredient);
     } catch (err) {
         console.error(err);

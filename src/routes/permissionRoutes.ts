@@ -49,10 +49,13 @@ router.post("/:id", async (req, res) => {
 });
 
 // Update permission
-router.put("/update", async (req, res) => {
+router.put("/:id", async (req, res) => {
     const updatedPermission = req.body as Permission;
     try {
-        const permission = await permissionModel.update(updatedPermission);
+        const permission = await permissionModel.update({
+            ...updatedPermission,
+            id: Number(req.params.id),
+        });
         res.status(200).json(permission);
     } catch (err) {
         console.log(err);
