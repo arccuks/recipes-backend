@@ -1,9 +1,13 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/authMiddleware";
 import { Ingredient, ingredientModel } from "../models/ingredientModel";
+import { isDuplicateEntryError } from "../services/prismaErrorService";
 
 const router = express.Router();
 router.use(authenticateJWT);
+
+const duplicateIngredientMessage =
+    "An ingredient with this name already exists";
 
 // Create a new ingredient
 router.post("/create", async (req, res) => {
@@ -19,6 +23,12 @@ router.post("/create", async (req, res) => {
         const ingredient = await ingredientModel.create(newIngredient);
         res.status(201).json(ingredient);
     } catch (err) {
+        if (isDuplicateEntryError(err)) {
+            return res
+                .status(409)
+                .json({ message: duplicateIngredientMessage });
+        }
+
         console.error(err);
         res.status(500).json({ message: "Error creating ingredient" });
     }
@@ -57,6 +67,12 @@ router.put("/:id", async (req, res) => {
         });
         res.status(200).json(ingredient);
     } catch (err) {
+        if (isDuplicateEntryError(err)) {
+            return res
+                .status(409)
+                .json({ message: duplicateIngredientMessage });
+        }
+
         console.error(err);
         res.status(500).json({ message: "Error updating ingredient" });
     }

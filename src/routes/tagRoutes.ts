@@ -1,9 +1,12 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/authMiddleware";
 import { Tag, tagModel } from "../models/tagModel";
+import { isDuplicateEntryError } from "../services/prismaErrorService";
 
 const router = express.Router();
 router.use(authenticateJWT);
+
+const duplicateTagMessage = "A tag with this name already exists";
 
 // Create a new tag
 router.post("/create", async (req, res) => {
@@ -19,6 +22,10 @@ router.post("/create", async (req, res) => {
         const tag = await tagModel.create(newTag);
         res.status(201).json(tag);
     } catch (err) {
+        if (isDuplicateEntryError(err)) {
+            return res.status(409).json({ message: duplicateTagMessage });
+        }
+
         console.error(err);
         res.status(500).json({ message: "Error creating tag" });
     }
@@ -57,6 +64,10 @@ router.put("/:id", async (req, res) => {
         });
         res.status(200).json(tag);
     } catch (err) {
+        if (isDuplicateEntryError(err)) {
+            return res.status(409).json({ message: duplicateTagMessage });
+        }
+
         console.error(err);
         res.status(500).json({ message: "Error updating tag" });
     }

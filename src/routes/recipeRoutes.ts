@@ -1,20 +1,21 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/authMiddleware";
-import { recipeImageModel } from "../models/recipeImageModel";
 import { recipeIngredientModel } from "../models/recipeIngredientModel";
 import { RecipeInput, recipeModel } from "../models/recipeModel";
 import { recipeTagModel } from "../models/recipeTagsModel";
 import {
-    deleteRecipeImageFiles,
     exceedsRecipeImageLimit,
     MAX_RECIPE_IMAGES,
     syncRecipeImages,
 } from "../services/recipeImageService";
+import { isDuplicateEntryError } from "../services/prismaErrorService";
+import { createRecipe, removeRecipeWithImages } from "../services/recipeService";
 
 const router = express.Router();
 router.use(authenticateJWT);
 
 const tooManyImagesMessage = `Maximum ${MAX_RECIPE_IMAGES} images per recipe`;
+const duplicateRecipeMessage = "A recipe with this name already exists";
 
 // Create a new recipe
 router.post("/create", async (req, res) => {
@@ -31,29 +32,12 @@ router.post("/create", async (req, res) => {
     }
 
     try {
-        const recipe = await recipeModel.create(newRecipe);
-
-        newRecipe.recipeIngredients.forEach(
-            (recipeIngredient) => (recipeIngredient.recipeId = recipe.id)
-        );
-        newRecipe.recipeTags.forEach(
-            (recipeTag) => (recipeTag.recipeId = recipe.id)
-        );
-
-        await Promise.all(
-            newRecipe.recipeIngredients.map((recipeIngredient) =>
-                recipeIngredientModel.create(recipeIngredient)
-            )
-        );
-        await Promise.all(
-            newRecipe.recipeTags.map((recipeTag) =>
-                recipeTagModel.create(recipeTag)
-            )
-        );
-        await syncRecipeImages(recipe.id, newRecipe.recipeImages);
-
-        res.status(201).json(await recipeModel.getById(recipe.id));
+        res.status(201).json(await createRecipe(newRecipe));
     } catch (err) {
+        if (isDuplicateEntryError(err)) {
+            return res.status(409).json({ message: duplicateRecipeMessage });
+        }
+
         console.error(err);
         res.status(500).json({ message: "Error creating recipe" });
     }
@@ -152,6 +136,10 @@ router.put("/:id", async (req, res) => {
 
         res.status(200).json(recipe);
     } catch (err) {
+        if (isDuplicateEntryError(err)) {
+            return res.status(409).json({ message: duplicateRecipeMessage });
+        }
+
         console.error(err);
         res.status(500).json({ message: "Error updating recipe" });
     }
@@ -162,10 +150,7 @@ router.delete("/:id", async (req, res) => {
     const id = Number(req.params.id);
 
     try {
-        const recipeImages = await recipeImageModel.findMany({ recipeId: id });
-
-        await recipeModel.remove(id);
-        await deleteRecipeImageFiles(recipeImages);
+        await removeRecipeWithImages(id);
 
         res.status(200).json({ message: "Recipe deleted successfully" });
     } catch (err) {

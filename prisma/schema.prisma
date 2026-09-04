@@ -60,7 +60,7 @@ model RolePermissions {
 
 model Recipes {
   id                Int                 @id @default(autoincrement())
-  name              String              @db.VarChar(255)
+  name              String              @unique(map: "IX_Recipes_Name") @db.VarChar(255)
   description       String              @db.Text
   duration          Int                 @default(0)
   portion           Int                 @default(0)
@@ -81,7 +81,7 @@ model RecipeImages {
 
 model Ingredients {
   id                Int                 @id @default(autoincrement())
-  name              String              @db.VarChar(255)
+  name              String              @unique(map: "IX_Ingredients_Name") @db.VarChar(255)
   recipeIngredients RecipeIngredients[]
   shopProductPrices ShopProductPrices[]
 }
@@ -95,13 +95,13 @@ model RecipeIngredients {
   ingredient   Ingredients? @relation(fields: [ingredientId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeIngredients_Ingredients")
   recipe       Recipes?     @relation(fields: [recipeId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeIngredients_Recipes")
 
+  @@unique([recipeId, ingredientId], map: "IX_RecipeIngredients_Recipe_Ingredient")
   @@index([ingredientId], map: "FK_RecipeIngredients_Ingredients")
-  @@index([recipeId], map: "FK_RecipeIngredients_Recipes")
 }
 
 model Tags {
   id         Int          @id @default(autoincrement())
-  name       String       @db.VarChar(255)
+  name       String       @unique(map: "IX_Tags_Name") @db.VarChar(255)
   recipeTags RecipeTags[]
 }
 
@@ -112,7 +112,7 @@ model RecipeTags {
   recipe   Recipes @relation(fields: [recipeId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeTags_Recipes")
   tag      Tags    @relation(fields: [tagId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_RecipeTags_Tags")
 
-  @@index([recipeId], map: "FK_RecipeTags_Recipes")
+  @@unique([recipeId, tagId], map: "IX_RecipeTags_Recipe_Tag")
   @@index([tagId], map: "FK_RecipeTags_Tags")
 }
 
@@ -156,7 +156,6 @@ model UserRefreshTokens {
   expiresAt        DateTime  @db.DateTime(0)
   user             Users     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "FK_UserRefreshTokens_Users")
 
-  @@index([userId], map: "FK_UserRefreshTokens_Users")
   @@index([refreshTokenHash], map: "IX_UserRefreshTokens_Hash")
   @@index([userId, deviceId], map: "IX_UserRefreshTokens_UserDevice")
 }
