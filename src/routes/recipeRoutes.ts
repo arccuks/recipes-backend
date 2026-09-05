@@ -3,13 +3,16 @@ import { authenticateJWT } from "../middleware/authMiddleware";
 import { recipeIngredientModel } from "../models/recipeIngredientModel";
 import { RecipeInput, recipeModel } from "../models/recipeModel";
 import { recipeTagModel } from "../models/recipeTagsModel";
+import { isDuplicateEntryError } from "../services/prismaErrorService";
 import {
     exceedsRecipeImageLimit,
     MAX_RECIPE_IMAGES,
     syncRecipeImages,
 } from "../services/recipeImageService";
-import { isDuplicateEntryError } from "../services/prismaErrorService";
-import { createRecipe, removeRecipeWithImages } from "../services/recipeService";
+import {
+    createRecipe,
+    removeRecipeWithImages,
+} from "../services/recipeService";
 
 const router = express.Router();
 router.use(authenticateJWT);
@@ -23,8 +26,8 @@ router.post("/create", async (req, res) => {
         ...req.body,
     };
 
-    if (!newRecipe.name || !newRecipe.description) {
-        return res.status(400).json({ message: "All fields are required" });
+    if (!newRecipe.name) {
+        return res.status(400).json({ message: "Name is required" });
     }
 
     if (exceedsRecipeImageLimit(newRecipe.recipeImages)) {
@@ -84,7 +87,7 @@ router.put("/:id", async (req, res) => {
         await Promise.all(
             updatedRecipe.recipeIngredients.map((recipeIngredient) => {
                 const exists = existingRecipeIngredients.find(
-                    (eri) => eri.ingredientId === recipeIngredient.ingredientId
+                    (eri) => eri.ingredientId === recipeIngredient.ingredientId,
                 );
 
                 return exists
@@ -93,7 +96,7 @@ router.put("/:id", async (req, res) => {
                           id: exists.id,
                       })
                     : recipeIngredientModel.create(recipeIngredient);
-            })
+            }),
         );
 
         await Promise.all(
@@ -101,10 +104,10 @@ router.put("/:id", async (req, res) => {
                 .filter(
                     (ei) =>
                         !updatedRecipe.recipeIngredients.find(
-                            (iri) => iri.ingredientId === ei.ingredientId
-                        )
+                            (iri) => iri.ingredientId === ei.ingredientId,
+                        ),
                 )
-                .map((ei) => recipeIngredientModel.remove(ei.id))
+                .map((ei) => recipeIngredientModel.remove(ei.id)),
         );
 
         const existingTags = await recipeTagModel.findMany({
@@ -114,9 +117,9 @@ router.put("/:id", async (req, res) => {
         await Promise.all(
             updatedRecipe.recipeTags
                 .filter(
-                    (rt) => !existingTags.find((ert) => ert.tagId === rt.tagId)
+                    (rt) => !existingTags.find((ert) => ert.tagId === rt.tagId),
                 )
-                .map((rt) => recipeTagModel.create(rt))
+                .map((rt) => recipeTagModel.create(rt)),
         );
 
         await Promise.all(
@@ -124,10 +127,10 @@ router.put("/:id", async (req, res) => {
                 .filter(
                     (ei) =>
                         !updatedRecipe.recipeTags.find(
-                            (iri) => iri.tagId === ei.tagId
-                        )
+                            (iri) => iri.tagId === ei.tagId,
+                        ),
                 )
-                .map((ei) => recipeTagModel.remove(ei.id))
+                .map((ei) => recipeTagModel.remove(ei.id)),
         );
 
         await syncRecipeImages(updatedRecipe.id, updatedRecipe.recipeImages);
