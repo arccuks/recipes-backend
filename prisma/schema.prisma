@@ -8,17 +8,19 @@ datasource db {
 }
 
 model Users {
-  id                Int                 @id @default(autoincrement())
-  name              String?             @db.VarChar(255)
-  surname           String?             @db.VarChar(255)
-  username          String?             @unique(map: "username") @db.VarChar(255)
-  password          String?             @db.VarChar(255)
-  email             String?             @unique(map: "email") @db.VarChar(255)
-  loginAttempts     Int?                @default(0)
-  oauthProvider     String?             @db.VarChar(50)
-  oauthUserId       String?             @db.VarChar(255)
-  userRefreshTokens UserRefreshTokens[]
-  userRoles         UserRoles[]
+  id                 Int                 @id @default(autoincrement())
+  name               String?             @db.VarChar(255)
+  surname            String?             @db.VarChar(255)
+  username           String?             @unique(map: "username") @db.VarChar(255)
+  password           String?             @db.VarChar(255)
+  email              String?             @unique(map: "email") @db.VarChar(255)
+  loginAttempts      Int?                @default(0)
+  oauthProvider      String?             @db.VarChar(50)
+  oauthUserId        String?             @db.VarChar(255)
+  lastActivityAt     DateTime?
+  lastActivityDevice String?             @db.VarChar(255)
+  userRefreshTokens  UserRefreshTokens[]
+  userRoles          UserRoles[]
 }
 
 model Roles {

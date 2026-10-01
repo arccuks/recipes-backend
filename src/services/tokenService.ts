@@ -112,6 +112,10 @@ export const generateUserTokens = async (
     const expiresAt = refreshTokenExpiry();
 
     await userRefreshTokenModel.removeExpired(user.id);
+    await userModel.updateLastActivity(user.id, {
+        date: new Date(),
+        device: deviceInfo,
+    });
 
     const ownSlot = deviceId
         ? await userRefreshTokenModel.getByUserIdAndDeviceId(user.id, deviceId)
@@ -189,6 +193,11 @@ const rotateSession = async (hash: string): Promise<RefreshOutcome> => {
     }
 
     rememberRotation(hash, nextTokens);
+
+    await userModel.updateLastActivity(user.id, {
+        date: new Date(),
+        device: userToken.deviceInfo,
+    });
 
     return { ok: true, ...nextTokens };
 };

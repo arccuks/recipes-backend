@@ -152,3 +152,30 @@ the bcrypt cost factor `10` was written in five files across models, routes and 
 - The user's editor saves over files mid-turn. A model edit was silently reverted on disk between the
   write and the typecheck (only `tsc` caught it, via "property does not exist"). Re-read or re-verify
   after editing a file that is open in the IDE; do not trust a printed post-write `cat`.
+
+## "Last login" here means last activity - pin down which event a timestamp should track
+
+**Correction (2026-10-02):** Asked for a `lastLogin` per user on the user list, I first used the refresh
+token's `lastUsed` (right idea), then talked myself into "a true login history" on `LoginAttempts`
+(password entry only). The user wanted the opposite: the last time the user was *active*, where a silent
+token refresh counts. I had built a migration for the wrong event.
+
+**Rules for myself:**
+
+- When a request names a timestamp ("last login", "last seen", "updated"), list the events that could
+  move it (password entry, OAuth, token refresh, logout) and confirm which ones count before proposing a
+  schema change. A field name the user offers is a guess at the meaning, not the spec.
+- Store a fact about a user on the user. Refresh token rows are deleted by logout, expiry and device
+  removal, so anything derived from them silently vanishes; a column on `Users` stamped in
+  `tokenService` (the one path every login and refresh goes through) does not.
+
+## Blind writes to a shared row: `updateMany`, not `update`
+
+**Session (2026-10-02):** Stamping `Users.lastActivityAt` with `prisma.users.update` made 8 of 30
+concurrent refreshes (two sessions, same user) fail with MariaDB `1020 Record has changed since last
+read`, *after* the token had rotated - a logged-out user. `update` reads the row inside a transaction
+first, and MariaDB 11.8 snapshot isolation rejects the second writer. `updateMany({ where: { id } })` is
+a single `UPDATE` with no read; 100 of 100 concurrent refreshes then succeeded.
+
+**Rule for myself:** Any write that can race on the same row (per-user stamps, counters) and does not
+need the row back must use `updateMany`. Prove it with parallel requests, not by reading.

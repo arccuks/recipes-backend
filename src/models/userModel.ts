@@ -20,6 +20,12 @@ export interface User {
     loginAttempts: number | null;
     oauthProvider?: string | null;
     oauthUserId?: string | null;
+    lastActivity: LastActivity | null;
+}
+
+export interface LastActivity {
+    date: Date;
+    device: string | null;
 }
 
 export interface UserCreate {
@@ -45,9 +51,17 @@ type UserRow = Prisma.UsersGetPayload<typeof withRolesWithoutPassword> & {
     password?: string | null;
 };
 
-const toUser = ({ userRoles, ...user }: UserRow): User => ({
+const toUser = ({
+    userRoles,
+    lastActivityAt,
+    lastActivityDevice,
+    ...user
+}: UserRow): User => ({
     ...user,
     roles: toRolesWithUserRoleId(userRoles),
+    lastActivity: lastActivityAt
+        ? { date: lastActivityAt, device: lastActivityDevice }
+        : null,
 });
 
 const base = createModel({
@@ -94,6 +108,16 @@ export const userModel = {
             oauthProvider,
             oauthUserId,
         } satisfies Prisma.UsersWhereInput),
+
+    updateLastActivity: async (
+        id: number,
+        { date, device }: LastActivity,
+    ): Promise<void> => {
+        await prisma.users.updateMany({
+            where: { id },
+            data: { lastActivityAt: date, lastActivityDevice: device },
+        });
+    },
 
     getByIdWithPassword: (id: number): Promise<User | null> =>
         getUniqueBy({ id }),
