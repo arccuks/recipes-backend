@@ -1,4 +1,5 @@
 import express from "express";
+import { LoginMethod } from "../enums/LoginMethod";
 import { Roles } from "../enums/Roles";
 import { authenticateJWT, authorizeRole } from "../middleware/authMiddleware";
 import { loginAttemptModel } from "../models/loginAttemptModel";
@@ -33,7 +34,12 @@ router.post("/login", async (req, res) => {
     const { username, password, deviceId } = req.body;
 
     const recordAttempt = (success: boolean) =>
-        loginAttemptModel.create({ ip: req.ip, success, username });
+        loginAttemptModel.create({
+            ip: req.ip,
+            success,
+            username,
+            method: LoginMethod.LOCAL,
+        });
 
     const user = await userModel.getByUsernameWithPassword(username);
     if (!user) {

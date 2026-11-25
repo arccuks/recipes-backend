@@ -1,7 +1,9 @@
 import axios from "axios";
 import express from "express";
 import { v4 as uuidv4 } from "uuid";
+import { LoginMethod } from "../enums/LoginMethod";
 import { OAuthError } from "../enums/OAuthConsts";
+import { loginAttemptModel } from "../models/loginAttemptModel";
 import { extractDeviceInfo, readDeviceId } from "../services/authHelperService";
 import { missingOAuthEnv } from "../services/configService";
 import { generateCodeChallenge, generateCodeVerifier } from "../services/pkceService";
@@ -67,34 +69,52 @@ router.get("/login", requireOAuthConfig, async (req, res) => {
 });
 
 router.get("/callback", requireOAuthConfig, async (req, res) => {
+    let username: string | undefined;
+
+    const recordAttempt = (success: boolean) =>
+        loginAttemptModel.create({
+            ip: req.ip,
+            success,
+            username,
+            method: LoginMethod.NEXTBYTE,
+        }).catch(console.error);
+
+    const rejectLogin = async (reason: string) => {
+        await recordAttempt(false);
+        redirectToCallback(res, reason);
+    };
+
     try {
         const { code, state, error, error_description } = req.query;
 
         if (error) {
-            return redirectToCallback(res, (error_description as string) || (error as string));
+            return rejectLogin((error_description as string) || (error as string));
         }
 
         if (!code) {
-            return redirectToCallback(res, OAuthError.MISSING_CODE);
+            return rejectLogin(OAuthError.MISSING_CODE);
         }
 
         if (state !== req.session.oauthState) {
-            return redirectToCallback(res, OAuthError.INVALID_STATE);
+            return rejectLogin(OAuthError.INVALID_STATE);
         }
 
         if (req.session.usedAuthCode === code) {
-            return redirectToCallback(res, OAuthError.CODE_REUSE);
+            return rejectLogin(OAuthError.CODE_REUSE);
         }
 
         req.session.usedAuthCode = code as string;
 
         const codeVerifier = req.session.oauthCodeVerifier;
         if (!codeVerifier) {
-            return redirectToCallback(res, OAuthError.AUTHENTICATION_FAILED);
+            return rejectLogin(OAuthError.AUTHENTICATION_FAILED);
         }
 
         const tokenData = await exchangeCodeForTokens(code as string, codeVerifier);
+        username = tokenData.user.username || tokenData.user.email;
+
         const { localUser, isNewUser } = await processOAuthUser(tokenData.user);
+        username = localUser.username ?? username;
 
         if (isNewUser) {
             await assignDefaultRole(localUser.id);
@@ -105,6 +125,8 @@ router.get("/callback", requireOAuthConfig, async (req, res) => {
             extractDeviceInfo(req.headers),
             req.session.oauthDeviceId ?? null,
         );
+
+        await recordAttempt(true);
 
         delete req.session.oauthState;
         delete req.session.oauthCodeVerifier;
@@ -118,7 +140,7 @@ router.get("/callback", requireOAuthConfig, async (req, res) => {
             ? handleAxiosError(error)
             : OAuthError.AUTHENTICATION_FAILED;
 
-        redirectToCallback(res, errorMessage);
+        await rejectLogin(errorMessage);
     }
 });
 

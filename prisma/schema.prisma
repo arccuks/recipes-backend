@@ -124,6 +124,7 @@ model LoginAttempts {
   username    String?  @db.VarChar(255)
   attemptTime DateTime @default(now())
   success     Boolean?
+  method      String   @default("local") @db.VarChar(20)
 }
 
 model ShopProductPrices {

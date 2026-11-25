@@ -10,5 +10,5 @@ export const loginAttemptModel = createModel({
     delegate: prisma.loginAttempts,
     listArgs: newestFirst,
     toEntity: (attempt: LoginAttempts) => attempt,
-    createFields: ["ip", "username", "success"],
+    createFields: ["ip", "username", "success", "method"],
 });
